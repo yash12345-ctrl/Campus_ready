@@ -1,0 +1,6 @@
+// Run locally: SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=... node create_users.js users.csv
+// CSV columns: reg_no,display_name,password,role ; passwords must be 10+ chars.
+const fs=require('fs'),bcrypt=require('bcryptjs');
+const base=process.env.SUPABASE_URL,key=process.env.SUPABASE_SERVICE_ROLE_KEY;if(!base||!key)throw Error('Set Supabase env vars');
+const lines=fs.readFileSync(process.argv[2],'utf8').trim().split(/\r?\n/).slice(1);
+(async()=>{for(const line of lines){const [reg_no,display_name,password,role='student']=line.split(',').map(x=>x.trim());if(!/^[\w-]{3,40}$/.test(reg_no)||password.length<10||!['student','faculty'].includes(role))throw Error('Invalid row for '+reg_no);const r=await fetch(base.replace(/\/$/,'')+'/rest/v1/cq_users',{method:'POST',headers:{apikey:key,Authorization:'Bearer '+key,'Content-Type':'application/json',Prefer:'return=representation'},body:JSON.stringify({reg_no,display_name,password_hash:await bcrypt.hash(password,12),role,must_change_password:true})});if(!r.ok)throw Error(reg_no+': '+await r.text());const u=(await r.json())[0];await fetch(base.replace(/\/$/,'')+'/rest/v1/cq_progress',{method:'POST',headers:{apikey:key,Authorization:'Bearer '+key,'Content-Type':'application/json'},body:JSON.stringify({user_id:u.id})});console.log('Created',reg_no)}})().catch(e=>{console.error(e.message);process.exit(1)});

@@ -1,0 +1,5 @@
+const token=()=>sessionStorage.getItem('cq_token');
+async function api(url,options={}){const r=await fetch(url,{...options,headers:{'Content-Type':'application/json',Authorization:'Bearer '+(token()||''),...(options.headers||{})}});const x=await r.json();if(!r.ok)throw Error(x.error||'Request failed');return x}
+async function requireLogin(role){if(!token()){location.href='/login.html?next='+encodeURIComponent(location.pathname);return false}try{const u=await api('/api/me');if(role&&u.role!==role){location.href='/';return false}if(u.must_change_password&&location.pathname!=='/login.html'){location.href='/login.html?change=1';return false}return true}catch{sessionStorage.removeItem('cq_token');location.href='/login.html';return false}}
+function logout(){sessionStorage.removeItem('cq_token');location.href='/login.html'}
+function trackPaste(id){let e=document.getElementById(id);if(e)e.addEventListener('paste',()=>{window.pasteCount=(window.pasteCount||0)+1;api('/api/event',{method:'POST',body:JSON.stringify({type:'paste',activity_id:window.currentActivity||''})}).catch(()=>{})})}
