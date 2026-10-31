@@ -1,4 +1,4 @@
-# C Quest V4 — Supabase-backed classroom prototype
+# C Quest V4 — prototype
 
 ## Setup
 1. Create a Supabase project. Run `schema.sql` in SQL Editor.
