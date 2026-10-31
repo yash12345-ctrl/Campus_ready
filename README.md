@@ -1,4 +1,4 @@
-# C Quest V4 — prototype
+# C Quest V4 
 
 ## Setup
 1. Create a Supabase project. Run `schema.sql` in SQL Editor.
