@@ -1,1 +1,19 @@
-{"name":"cquest-v4","version":"4.0.0","private":true,"scripts":{"start":"node server.js","check":"node --check server.js"},"dependencies":{"express":"^4.21.2","bcryptjs":"^2.4.3","jsonwebtoken":"^9.0.2"},"engines":{"node":">=18"}}
+{
+  "name": "campusready",
+  "version": "7.0.0",
+  "private": true,
+  "description": "CampusReady \u2014 placement, academics and practice: coding (C/C++/Java/Python), aptitude, technical, proctored exams",
+  "scripts": {
+    "start": "node server.js",
+    "check": "node --check server.js && node --check lib/compiler.js",
+    "build-bank": "node scripts/build-bank.js"
+  },
+  "dependencies": {
+    "bcryptjs": "^2.4.3",
+    "express": "^4.21.2",
+    "jsonwebtoken": "^9.0.2"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

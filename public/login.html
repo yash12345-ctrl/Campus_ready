@@ -1,4 +1,39 @@
-<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>C Quest Login</title><link rel="stylesheet" href="style.css"></head><body><header><b>🔐 C QUEST V4</b></header><main><section class="card hero"><h2>Student / Faculty Login</h2><input id="reg" placeholder="Registration number or faculty ID" autocomplete="username"><input id="pass" type="password" placeholder="Password" autocomplete="current-password"><button id="login">Sign in</button><p id="message"></p><section id="change" class="hidden"><h3>Change temporary password</h3><input id="newpass" type="password" placeholder="New password (10+ characters)"><button id="changeButton">Update password</button></section></section></main><script src="auth.js"></script><script>
-login.onclick=async()=>{try{const x=await api('/api/auth/login',{method:'POST',body:JSON.stringify({reg_no:reg.value.trim(),password:pass.value})});sessionStorage.setItem('cq_token',x.token);if(x.user.must_change_password){change.classList.remove('hidden');message.textContent='Set your own password before continuing.'}else location.href=x.user.role==='faculty'?'/faculty.html':(new URLSearchParams(location.search).get('next')||'/')}catch(e){message.textContent=e.message}};
-changeButton.onclick=async()=>{try{await api('/api/auth/change-password',{method:'POST',body:JSON.stringify({current_password:pass.value,new_password:newpass.value})});const x=await api('/api/auth/login',{method:'POST',body:JSON.stringify({reg_no:reg.value.trim(),password:newpass.value})});sessionStorage.setItem('cq_token',x.token);location.href=x.user.role==='faculty'?'/faculty.html':'/'}catch(e){message.textContent=e.message}};
-</script></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{brand} — Sign in</title>
+<link rel="icon" href="/logo.svg" type="image/svg+xml"><link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top"><a class="brand" href="/" data-brand="">{brand}</a></header>
+<div class="login-wrap">
+  <section class="card login">
+    <h1>Sign in</h1>
+    <p class="muted" data-tagline>Placement · Academics · Practice</p>
+    <p class="muted small">Coding, aptitude, technical questions, mock interviews and proctored tests — all in one place.</p>
+    <form id="loginForm">
+      <label for="reg">Registration number / Faculty ID</label>
+      <input id="reg" autocomplete="username" required>
+      <label for="pass">Password</label>
+      <input id="pass" type="password" autocomplete="current-password" required>
+      <div class="row" style="margin-top:16px"><button id="login" class="btn-brand" type="submit">Sign in</button></div>
+    </form>
+    <form id="change" class="hidden">
+      <hr style="border:0;border-top:1px solid var(--line);margin:20px 0">
+      <h3>Choose your own password</h3>
+      <p class="muted small">Your account uses a temporary password. Pick a new one (10+ characters).</p>
+      <label for="cur" id="curLabel" class="hidden">Current (temporary) password</label>
+      <input id="cur" type="password" class="hidden" autocomplete="current-password">
+      <label for="newpass">New password</label>
+      <input id="newpass" type="password" autocomplete="new-password" minlength="10" required>
+      <div class="row" style="margin-top:16px"><button class="btn-accent" type="submit">Update password</button></div>
+    </form>
+    <p id="message" class="small" role="status" aria-live="polite"></p>
+  </section>
+</div>
+<script src="brand.js"></script>
+<script src="auth.js"></script>
+<script src="login.js"></script>
+</body>
+</html>

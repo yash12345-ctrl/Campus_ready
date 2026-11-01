@@ -1,1 +1,31 @@
-<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>C Quest V4</title><link rel="stylesheet" href="style.css"></head><body><header><b>⚡ C QUEST V4</b><span id="stats"></span><button onclick="logout()">Logout</button></header><main><section id="app" class="hidden"><div class="grid"><aside class="card"><h3>Learning Worlds</h3><div id="levels"></div><p><a href="/maze.html">🤖 Robot Maze</a></p><button onclick="showBoard()">Leaderboard</button></aside><section class="card" id="content"></section></div></section></main><script src="auth.js"></script><script src="app.js"></script></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{brand}</title>
+<link rel="icon" href="/logo.svg" type="image/svg+xml"><link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="#/home" data-brand="">{brand}</a>
+  <nav class="nav" id="nav">
+    <a href="#/home" data-r="home">Home</a>
+    <a href="#/learn" data-r="learn">Practice</a>
+    <a href="#/interview" data-r="interview">Interview Prep</a>
+    <a href="#/exams" data-r="exams">Exams</a>
+    <a href="#/playground" data-r="playground">Playground</a>
+    <a href="/maze.html">Robot Maze</a>
+    <a href="#/board" data-r="board">Leaderboard</a>
+  </nav>
+  <div class="chips">
+    <span class="chip" id="xpChip" title="Experience points">⭐ 0</span>
+    <span class="chip hide-sm" id="streakChip" title="Daily streak">🔥 0</span>
+    <button id="logoutBtn" class="btn-sm">Logout</button>
+  </div>
+</header>
+<main id="view"><p class="muted">Loading…</p></main>
+<script src="brand.js"></script>
+<script src="auth.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

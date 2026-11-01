@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{brand} — Live exam monitor</title>
+<link rel="icon" href="/logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="/faculty.html#exams" data-brand="MONITOR">{brand}</a>
+  <span id="mTitle" class="hide-sm" style="flex:1;color:#fff;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></span>
+  <div class="chips"><span class="live" style="color:#cbd5e1"><span class="dot on"></span><span id="upd">live</span></span><span class="chip timer-chip" id="mClock">--</span><a class="btn btn-sm btn-ghost" href="/faculty.html#exams">Back</a></div>
+</header>
+<main>
+  <div class="grid g4" id="mMetrics"></div>
+  <section class="card" style="margin-top:18px">
+    <div class="row spread">
+      <div class="row"><button class="btn-sm btn-brand" data-v="table">Students</button><button class="btn-sm btn-ghost" data-v="wall" id="wallBtn">📷 Camera wall</button></div>
+      <div class="row"><select id="mFilter" style="width:auto"><option value="all">Everyone</option><option value="risk">Risk ≥ 5</option><option value="in_progress">Writing now</option><option value="offline">Writing but not reporting</option><option value="not_started">Not started</option><option value="done">Finished</option></select><select id="mSort" style="width:auto"><option value="risk">Sort: risk</option><option value="reg_no">Sort: reg no</option><option value="score">Sort: score</option></select><button id="mCsv" class="btn-ghost btn-sm">⬇ Results CSV</button></div>
+    </div>
+    <div id="vTable" class="scroll" style="margin-top:12px"><table class="data"><thead><tr><th>Reg no</th><th>Name</th><th>Status</th><th>On</th><th>Answered</th><th>Score</th><th>Risk</th><th>What was flagged</th><th>Last contact</th><th></th></tr></thead><tbody id="mRows"></tbody></table></div>
+    <div id="vWall" class="snapgrid hidden" style="margin-top:12px"></div>
+  </section>
+  <div class="grid g2" style="margin-top:18px;grid-template-columns:minmax(0,2fr) minmax(0,3fr)">
+    <section class="card"><h3>Live flag feed</h3><div id="mFeed" class="feed small"></div></section>
+    <section class="card" id="mDetail"><h3>Review a student</h3><p class="muted small">Click "Review" on any row to see their timeline, snapshots and answers, and to warn, extend, end or reopen their exam.</p></section>
+  </div>
+  <p class="small muted" style="margin-top:14px">Flags are signals for a human to review, not proof. Common innocent causes: a notification stealing focus, a slow or dropped connection, thinking time (idle), a power-saving camera. Look at the pattern and the snapshots before deciding.</p>
+</main>
+<script src="brand.js"></script>
+<script src="auth.js"></script>
+<script src="monitor.js"></script>
+</body>
+</html>

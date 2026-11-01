@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{brand} — Exam</title>
+<link rel="icon" href="/logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="exam-body">
+<header class="top">
+  <span class="brand" data-brand="EXAM">{brand}</span>
+  <span id="etitle" class="hide-sm" style="flex:1;color:#cbd5e1;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></span>
+  <div class="chips">
+    <span class="chip hidden" id="camChip" title="Camera">📷 off</span>
+    <span class="chip hidden" id="aiChip" title="AI phone check">🤖 –</span>
+    <span class="chip" id="flagChip" title="Recorded events">⚠️ 0</span>
+    <span class="chip timer-chip" id="timer">--:--</span>
+  </div>
+</header>
+
+<main id="gate" class="exam-main">
+  <section class="card" style="max-width:760px;margin:0 auto">
+    <h1 id="gTitle">Loading exam…</h1>
+    <p id="gInfo" class="muted"></p>
+    <div id="gInstr"></div>
+    <h3 style="margin-top:18px">Exam rules</h3>
+    <ul id="gRules" class="notes"></ul>
+    <div id="camBox" class="hidden" style="margin:14px 0"><p class="small muted">Camera preview (snapshots are only visible to your faculty):</p><video id="cam" playsinline muted style="width:240px;border-radius:10px;background:#0f172a"></video></div>
+    <div id="codeBox" class="hidden" style="margin:12px 0"><label for="accessCode">Access code (announced by your invigilator)</label><input id="accessCode" autocomplete="off" maxlength="20" style="max-width:240px;font:600 18px var(--mono);letter-spacing:.1em"></div>
+    <label style="font-weight:500;display:flex;gap:8px;align-items:flex-start"><input type="checkbox" id="agree" style="width:auto;margin-top:4px"> I will work alone, without phones, notes, other people or other websites. I understand my activity is recorded and reviewed.</label>
+    <div class="row" style="margin-top:16px"><button id="startBtn" class="btn-brand" disabled>Start exam</button><a class="btn btn-ghost" href="/#/exams">Back</a></div>
+    <p id="gMsg" class="small" role="status"></p>
+  </section>
+</main>
+
+<main id="exam" class="exam-main hidden">
+  <div id="banner" class="notice hidden" role="alert" style="margin-bottom:12px"></div>
+  <section class="card" style="margin-bottom:14px"><div class="row spread"><div class="row" id="qnav"></div><div class="row"><span class="small muted" id="saved"></span><button id="finishBtn" class="btn-accent">Submit exam</button></div></div></section>
+  <section class="card noselect" id="qbox"></section>
+</main>
+
+<div id="lock" class="overlay hidden"><div class="card" style="max-width:480px;text-align:center"><h2>Exam paused</h2><p>You left fullscreen. This has been recorded.</p><button id="refs" class="btn-brand">Return to fullscreen</button></div></div>
+<div id="ended" class="overlay hidden"><div class="card" style="max-width:520px;text-align:center"><h2 id="endTitle">Exam submitted</h2><p id="endMsg"></p><a class="btn btn-brand" href="/#/exams"><span data-brand-text>Back to {brand}</span></a></div></div>
+<div id="wm" class="watermark" aria-hidden="true"></div>
+<div id="toastArea"></div>
+
+<script src="brand.js"></script>
+<script src="auth.js"></script>
+<script src="proctor.js"></script>
+<script src="exam.js"></script>
+</body>
+</html>

@@ -1,0 +1,20 @@
+# Render Blueprint (alternative host). Free plan: sleeps after 15 min idle, ~1 min wake-up, 5 GB/month bandwidth.
+services:
+  - type: web
+    name: cquest
+    runtime: node
+    plan: free
+    buildCommand: npm install --omit=dev
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "20"
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: JUDGE0_URL
+        sync: false
