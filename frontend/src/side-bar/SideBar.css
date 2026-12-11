@@ -1,0 +1,376 @@
+/* Sidebar — neutral, quiet secondary navigation */
+.apple-sidebar {
+  width: 232px;
+  min-width: 232px;
+  position: sticky;
+  top: 56px;
+  height: calc(100vh - 56px);
+  background: #ffffff;
+  border-right: 1px solid #e4e4e7;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 20px 12px 14px;
+  box-sizing: border-box;
+  overflow-y: auto;
+  scrollbar-width: none;
+  font-family: var(--sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+.apple-sidebar::-webkit-scrollbar {
+  display: none;
+}
+
+.apple-sidebar-sections {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.apple-sidebar-group {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.apple-sidebar-label {
+  font-size: 12px;
+  font-weight: 500;
+  color: #a1a1aa;
+  padding: 0 10px 8px;
+  user-select: none;
+}
+
+.apple-sidebar-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 6px;
+  border: none;
+  background: transparent;
+  color: #52525b;
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.1s ease, color 0.1s ease;
+}
+
+.apple-sidebar-link-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.apple-sidebar-link svg {
+  color: #a1a1aa;
+  flex-shrink: 0;
+  width: 15px;
+  height: 15px;
+  stroke-width: 1.8;
+}
+
+.apple-sidebar-link:hover {
+  background: #f4f4f6;
+  color: #18181b;
+}
+
+.apple-sidebar-link:hover svg {
+  color: #52525b;
+}
+
+.apple-sidebar-link.active {
+  background: #eef1fd;
+  color: #2b4acb;
+  font-weight: 600;
+}
+
+.apple-sidebar-link.active svg {
+  color: #2b4acb;
+}
+
+.apple-sidebar-badge {
+  font-size: 11.5px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: #a1a1aa;
+}
+
+.apple-sidebar-link.active .apple-sidebar-badge {
+  color: #52525b;
+}
+
+/* Apple-style Primary CTA Button (used in modals) */
+
+.apple-sidebar-cta {
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border-radius: 6px;
+  border: none;
+  background: #2b4acb;
+  color: #ffffff;
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  cursor: pointer;
+  transition: transform 0.16s ease, box-shadow 0.16s ease, opacity 0.16s ease;
+}
+
+.apple-sidebar-cta:hover {
+  background: #223dab;
+}
+
+.apple-sidebar-cta:active {
+  transform: scale(0.98);
+}
+
+/* Sidebar Sign Out Footer */
+.apple-sidebar-footer {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid #e4e4e7;
+}
+
+.apple-sidebar-signout {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 6px;
+  border: none;
+  background: transparent;
+  color: #71717a;
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color 0.16s cubic-bezier(0.25, 0.1, 0.25, 1),
+    transform 0.12s ease;
+}
+
+.apple-sidebar-signout svg {
+  width: 15px;
+  height: 15px;
+}
+
+.apple-sidebar-signout:hover {
+  background: #fef2f2;
+  color: #b91c1c;
+}
+
+.apple-sidebar-signout:active {
+  transform: scale(0.985);
+}
+
+/* Apple-style Frosted Modal */
+.apple-sb-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.32);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  z-index: 110;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  animation: appleSbFadeIn 0.15s ease-out;
+}
+
+@keyframes appleSbFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.apple-sb-modal-sheet {
+  width: 100%;
+  max-width: 520px;
+  max-height: 85vh;
+  overflow-y: auto;
+  background: #ffffff;
+  border-radius: 10px;
+  border: 1px solid #e4e4e7;
+  box-shadow: 0 24px 48px -12px rgba(0, 0, 0, 0.2);
+  padding: 22px 24px;
+  font-family: var(--sans);
+  animation: appleSbSheetIn 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes appleSbSheetIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.apple-sb-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 14px;
+  margin-bottom: 16px;
+  border-bottom: 1px solid rgba(15, 23, 42, 0.07);
+}
+
+.apple-sb-modal-header h3 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: #0f172a;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.apple-sb-modal-close {
+  width: 30px;
+  height: 30px;
+  border-radius: 9999px;
+  border: none;
+  background: rgba(15, 23, 42, 0.05);
+  color: #64748b;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.apple-sb-modal-close:hover {
+  background: rgba(15, 23, 42, 0.1);
+  color: #0f172a;
+}
+
+.apple-sb-modal-body {
+  font-size: 13.5px;
+  color: #334155;
+}
+
+.apple-sb-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.apple-sb-stat-card {
+  background: rgba(248, 250, 252, 0.85);
+  border: 1px solid rgba(15, 23, 42, 0.07);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+
+.apple-sb-stat-label {
+  font-size: 11.5px;
+  color: #64748b;
+  margin-bottom: 4px;
+}
+
+.apple-sb-stat-val {
+  font-size: 20px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
+.apple-sb-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.apple-sb-list-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 12px;
+  border-radius: 11px;
+  background: rgba(248, 250, 252, 0.85);
+  border: 1px solid rgba(15, 23, 42, 0.07);
+}
+
+.apple-sb-empty-box {
+  text-align: center;
+  padding: 24px 16px;
+  border-radius: 14px;
+  background: rgba(248, 250, 252, 0.85);
+  border: 1px solid rgba(15, 23, 42, 0.06);
+}
+
+.apple-sb-input,
+.apple-sb-textarea {
+  width: 100%;
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(15, 23, 42, 0.12);
+  background: rgba(255, 255, 255, 0.9);
+  font-size: 13px;
+  font-family: inherit;
+  color: #0f172a;
+  box-sizing: border-box;
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.apple-sb-input:focus,
+.apple-sb-textarea:focus {
+  border-color: #007aff;
+  box-shadow: 0 0 0 3px rgba(0, 122, 255, 0.14);
+}
+
+.apple-sb-input:disabled {
+  background: rgba(241, 245, 249, 0.8);
+  color: #475569;
+}
+
+@media (max-width: 900px) {
+  .apple-sidebar {
+    position: static;
+    width: 100%;
+    min-width: 100%;
+    height: auto;
+    border-right: none;
+    border-bottom: 1px solid rgba(15, 23, 42, 0.08);
+    padding: 12px;
+  }
+  .apple-sidebar-sections {
+    gap: 10px;
+  }
+  .apple-sidebar-group {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .apple-sidebar-label {
+    display: none;
+  }
+  .apple-sidebar-link {
+    width: auto;
+    padding: 7px 12px;
+  }
+}
+

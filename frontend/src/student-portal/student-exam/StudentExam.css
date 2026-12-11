@@ -1,0 +1,15 @@
+.exam-list-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 18px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: #fff;
+  transition: all 0.15s ease;
+}
+
+.exam-list-item:hover {
+  border-color: var(--brand);
+  box-shadow: var(--shadow-sm);
+}

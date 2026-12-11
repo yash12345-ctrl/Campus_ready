@@ -1,0 +1,182 @@
+/* Apple-style Translucent Faculty Sidebar */
+.faculty-apple-sidebar {
+  width: 244px;
+  min-width: 244px;
+  position: sticky;
+  top: 60px;
+  height: calc(100vh - 60px);
+  background: rgba(255, 255, 255, 0.72);
+  backdrop-filter: saturate(180%) blur(20px);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  border-right: 1px solid rgba(15, 23, 42, 0.08);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 18px 12px;
+  box-sizing: border-box;
+  overflow-y: auto;
+  scrollbar-width: none;
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', var(--sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+.faculty-apple-sidebar::-webkit-scrollbar {
+  display: none;
+}
+
+.faculty-sb-sections {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.faculty-sb-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.faculty-sb-label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #94a3b8;
+  padding: 0 12px 6px;
+  user-select: none;
+}
+
+.faculty-sb-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: none;
+  background: transparent;
+  color: #334155;
+  font-size: 13.5px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color 0.16s cubic-bezier(0.25, 0.1, 0.25, 1),
+    color 0.16s ease,
+    transform 0.12s ease;
+}
+
+.faculty-sb-link-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.faculty-sb-link svg {
+  color: #64748b;
+  flex-shrink: 0;
+  transition: color 0.16s ease;
+}
+
+.faculty-sb-link:hover {
+  background: rgba(15, 23, 42, 0.045);
+  color: #0f172a;
+}
+
+.faculty-sb-link:hover svg {
+  color: #0f172a;
+}
+
+.faculty-sb-link:active {
+  transform: scale(0.985);
+}
+
+.faculty-sb-link.active {
+  background: rgba(0, 122, 255, 0.11);
+  color: #007aff;
+  font-weight: 600;
+  box-shadow: inset 0 0 0 1px rgba(0, 122, 255, 0.08);
+}
+
+.faculty-sb-link.active svg {
+  color: #007aff;
+}
+
+.faculty-sb-badge {
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  padding: 1px 7px;
+  border-radius: 9999px;
+  background: rgba(15, 23, 42, 0.06);
+  color: #475569;
+}
+
+.faculty-sb-link.active .faculty-sb-badge {
+  background: rgba(0, 122, 255, 0.14);
+  color: #007aff;
+}
+
+/* Footer Sign Out */
+.faculty-sb-footer {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(15, 23, 42, 0.07);
+}
+
+.faculty-sb-signout {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: none;
+  background: transparent;
+  color: #dc2626;
+  font-size: 13.5px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.16s ease, transform 0.12s ease;
+}
+
+.faculty-sb-signout:hover {
+  background: rgba(255, 59, 48, 0.1);
+}
+
+.faculty-sb-signout:active {
+  transform: scale(0.985);
+}
+
+@media (max-width: 900px) {
+  .faculty-apple-sidebar {
+    position: static;
+    width: 100%;
+    min-width: 100%;
+    height: auto;
+    border-right: none;
+    border-bottom: 1px solid rgba(15, 23, 42, 0.08);
+    padding: 12px;
+  }
+  .faculty-sb-sections {
+    gap: 10px;
+  }
+  .faculty-sb-group {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .faculty-sb-label {
+    display: none;
+  }
+  .faculty-sb-link {
+    width: auto;
+    padding: 7px 12px;
+  }
+}
+

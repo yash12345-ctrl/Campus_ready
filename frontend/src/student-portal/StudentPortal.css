@@ -1,0 +1,42 @@
+/* Student Portal Main Layout */
+.student-portal-wrapper {
+  min-height: 100vh;
+  background-color: #f5f6f8;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Two-column Body Layout: Left Sidebar + Main Content */
+.student-portal-body {
+  display: flex;
+  flex: 1;
+  min-height: calc(100vh - 56px);
+}
+
+.student-portal-main {
+  flex: 1;
+  padding: 28px 36px 64px;
+  overflow-x: hidden;
+  box-sizing: border-box;
+}
+
+.student-portal-body.focus-mode {
+  min-height: 100vh;
+}
+
+.student-portal-main.solver-fullscreen {
+  padding: 0;
+  height: 100vh;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+@media (max-width: 900px) {
+  .student-portal-body {
+    flex-direction: column;
+  }
+  .student-portal-main {
+    padding: 16px;
+  }
+}

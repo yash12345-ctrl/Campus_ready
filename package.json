@@ -2,18 +2,25 @@
   "name": "campusready",
   "version": "7.0.0",
   "private": true,
-  "description": "CampusReady \u2014 placement, academics and practice: coding (C/C++/Java/Python), aptitude, technical, proctored exams",
+  "description": "CampusReady — placement, academics and practice: coding (C/C++/Java/Python), aptitude, technical, proctored exams",
   "scripts": {
-    "start": "node server.js",
-    "check": "node --check server.js && node --check lib/compiler.js",
-    "build-bank": "node scripts/build-bank.js"
+    "start": "node backend/src/server.js",
+    "backend:dev": "node --watch backend/src/server.js",
+    "frontend:dev": "npm --prefix frontend run dev",
+    "frontend:build": "npm --prefix frontend run build",
+    "db:push": "npm --prefix backend run db:push",
+    "db:seed": "npm --prefix backend run db:seed"
   },
   "dependencies": {
+    "@prisma/client": "^5.22.0",
     "bcryptjs": "^2.4.3",
     "express": "^4.21.2",
     "jsonwebtoken": "^9.0.2"
   },
   "engines": {
     "node": ">=18"
+  },
+  "devDependencies": {
+    "prisma": "^5.22.0"
   }
 }

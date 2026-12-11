@@ -1,0 +1,379 @@
+'use strict';
+const crypto = require('crypto');
+const prisma = require('../../db/prisma');
+const bcrypt = require('bcryptjs');
+const jwt = require('jsonwebtoken');
+const { SESSION_SECRET } = require('../../config/env');
+const { validRegNo } = require('../../utils/validators');
+const { hits, limited } = require('../../middlewares/rateLimiter');
+const { sendPasswordResetEmail } = require('../../utils/mailer');
+
+const resetStore = new Map();
+setInterval(() => {
+  const now = Date.now();
+  for (const [key, val] of resetStore.entries()) {
+    if (val.expiresAt < now) resetStore.delete(key);
+  }
+}, 5 * 60 * 1000).unref();
+
+async function login(regNo, password, clientIp) {
+  if (!validRegNo(regNo) || typeof password !== 'string') {
+    const err = new Error('Invalid credentials');
+    err.status = 400;
+    throw err;
+  }
+
+  const k1 = 'login:' + regNo.toLowerCase();
+  const k2 = 'loginip:' + clientIp;
+  if ((hits.get(k1)?.n || 0) >= 8 || (hits.get(k2)?.n || 0) >= 30) {
+    const err = new Error('Too many failed attempts. Try again in 15 minutes.');
+    err.status = 429;
+    throw err;
+  }
+
+  const u = await prisma.user.findUnique({
+    where: { reg_no: regNo }
+  });
+
+  if (u && u.active === false) {
+    const err = new Error('This account is disabled. Contact your faculty.');
+    err.status = 403;
+    throw err;
+  }
+
+  if (!u || !(await bcrypt.compare(password, u.password_hash))) {
+    limited(k1, 1e9, 900000);
+    limited(k2, 1e9, 900000);
+    const err = new Error('Invalid credentials');
+    err.status = 401;
+    throw err;
+  }
+
+  hits.delete(k1);
+
+  // Update last login
+  prisma.user.update({
+    where: { id: u.id },
+    data: { last_login_at: new Date() }
+  }).catch(() => {});
+
+  const token = jwt.sign(
+    { id: u.id, reg_no: u.reg_no, role: u.role, cls: u.class_id ?? null },
+    SESSION_SECRET,
+    { expiresIn: '8h', algorithm: 'HS256' }
+  );
+
+  return {
+    token,
+    user: {
+      reg_no: u.reg_no,
+      display_name: u.display_name,
+      role: u.role,
+      must_change_password: u.must_change_password
+    }
+  };
+}
+
+async function changePassword(userId, currentPassword, newPassword) {
+  if (typeof newPassword !== 'string' || newPassword.length < 10 || newPassword.length > 128) {
+    const err = new Error('New password must have 10–128 characters');
+    err.status = 400;
+    throw err;
+  }
+
+  const u = await prisma.user.findUnique({ where: { id: userId } });
+  if (!u || typeof currentPassword !== 'string' || !(await bcrypt.compare(currentPassword, u.password_hash))) {
+    const err = new Error('Incorrect current password');
+    err.status = 403;
+    throw err;
+  }
+
+  const newHash = await bcrypt.hash(newPassword, 12);
+  await prisma.user.update({
+    where: { id: userId },
+    data: { password_hash: newHash, must_change_password: false }
+  });
+
+  return { ok: true };
+}
+
+async function getMe(userId) {
+  const u = await prisma.user.findUnique({
+    where: { id: userId },
+    select: {
+      id: true,
+      reg_no: true,
+      display_name: true,
+      role: true,
+      must_change_password: true,
+      is_admin: true,
+      class_id: true,
+      class: {
+        select: {
+          code: true,
+          name: true
+        }
+      }
+    }
+  });
+  return u;
+}
+
+async function register(data) {
+  const {
+    full_name,
+    reg_no,
+    college_name,
+    year,
+    section,
+    password,
+    phone,
+    email
+  } = data || {};
+
+  const cleanRegNo = String(reg_no || '').trim().toUpperCase();
+  const cleanName = String(full_name || '').trim();
+  const cleanEmail = String(email || '').trim().toLowerCase();
+  const cleanPhone = String(phone || '').trim();
+  const cleanCollege = String(college_name || '').trim();
+  const cleanSection = String(section || '').trim().toUpperCase();
+  const numYear = year ? parseInt(year, 10) : null;
+
+  if (!cleanRegNo || !validRegNo(cleanRegNo)) {
+    const err = new Error('Registration number must be 3-40 alphanumeric characters.');
+    err.status = 400;
+    throw err;
+  }
+
+  if (!cleanName || cleanName.length < 2) {
+    const err = new Error('Please enter your full name (at least 2 characters).');
+    err.status = 400;
+    throw err;
+  }
+
+  if (!password || typeof password !== 'string' || password.length < 6) {
+    const err = new Error('Password must be at least 6 characters.');
+    err.status = 400;
+    throw err;
+  }
+
+  if (cleanEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+    const err = new Error('Please enter a valid email address.');
+    err.status = 400;
+    throw err;
+  }
+
+  // Check if reg_no already exists
+  const existingUser = await prisma.user.findUnique({
+    where: { reg_no: cleanRegNo }
+  });
+  if (existingUser) {
+    const err = new Error(`An account with registration number ${cleanRegNo} already exists.`);
+    err.status = 409;
+    throw err;
+  }
+
+  // Check if email already taken
+  if (cleanEmail) {
+    const existingEmail = await prisma.user.findFirst({
+      where: { email: cleanEmail }
+    });
+    if (existingEmail) {
+      const err = new Error('An account with this email address already exists.');
+      err.status = 409;
+      throw err;
+    }
+  }
+
+  // Find or create matching Class if college / year / section are provided
+  let classId = null;
+  if (cleanCollege || cleanSection || numYear) {
+    const classCode = `${cleanCollege.replace(/[^A-Za-z0-9]/g, '').slice(0, 8).toUpperCase() || 'COL'}-${numYear || 1}-${cleanSection || 'GEN'}`;
+    let cls = await prisma.class.findUnique({ where: { code: classCode } });
+    if (!cls) {
+      cls = await prisma.class.create({
+        data: {
+          code: classCode,
+          name: `${cleanCollege || 'Campus'} - Y${numYear || 1} Sec ${cleanSection || 'General'}`,
+          institution: cleanCollege || 'Institution',
+          year: numYear || 1,
+          sec: cleanSection || 'A'
+        }
+      }).catch(() => null);
+    }
+    if (cls) classId = cls.id;
+  }
+
+  // Hash password
+  const password_hash = await bcrypt.hash(password, 10);
+
+  // Create student user
+  const newUser = await prisma.user.create({
+    data: {
+      reg_no: cleanRegNo,
+      display_name: cleanName,
+      email: cleanEmail || null,
+      phone: cleanPhone || null,
+      college: cleanCollege || null,
+      year: numYear,
+      section: cleanSection || null,
+      password_hash,
+      role: 'student',
+      must_change_password: false,
+      active: true,
+      class_id: classId,
+      last_login_at: new Date()
+    }
+  });
+
+  // Initialize student progress record
+  await prisma.progress.create({
+    data: {
+      user_id: newUser.id,
+      xp: 0,
+      completed: [],
+      streak: 0,
+      attempts: 0
+    }
+  }).catch(() => {});
+
+  const token = jwt.sign(
+    { id: newUser.id, reg_no: newUser.reg_no, role: newUser.role, cls: newUser.class_id ?? null },
+    SESSION_SECRET,
+    { expiresIn: '8h', algorithm: 'HS256' }
+  );
+
+  return {
+    ok: true,
+    message: 'Account created successfully!',
+    token,
+    user: {
+      id: newUser.id,
+      reg_no: newUser.reg_no,
+      display_name: newUser.display_name,
+      role: newUser.role,
+      email: newUser.email,
+      college: newUser.college,
+      must_change_password: false
+    }
+  };
+}
+
+async function requestResetCode(email, phone) {
+  const cleanEmail = String(email || '').trim().toLowerCase();
+  const cleanPhoneDigits = String(phone || '').replace(/\D/g, '');
+
+  if (!cleanEmail || !cleanPhoneDigits) {
+    const err = new Error('Please enter both your registered email and mobile number.');
+    err.status = 400;
+    throw err;
+  }
+
+  // Find candidate users by email
+  const candidates = await prisma.user.findMany({
+    where: {
+      email: {
+        equals: cleanEmail,
+        mode: 'insensitive'
+      }
+    }
+  });
+
+  const matchedUser = candidates.find((u) => {
+    if (!u.phone) return false;
+    const userPhoneDigits = u.phone.replace(/\D/g, '');
+    return (
+      userPhoneDigits === cleanPhoneDigits ||
+      userPhoneDigits.endsWith(cleanPhoneDigits) ||
+      cleanPhoneDigits.endsWith(userPhoneDigits)
+    );
+  });
+
+  if (!matchedUser) {
+    const err = new Error('No registered account was found matching this email and phone number.');
+    err.status = 404;
+    throw err;
+  }
+
+  const code = Math.floor(100000 + Math.random() * 900000).toString();
+  const resetToken = crypto.randomUUID();
+
+  resetStore.set(resetToken, {
+    userId: matchedUser.id,
+    email: matchedUser.email,
+    phone: matchedUser.phone,
+    code,
+    verified: false,
+    expiresAt: Date.now() + 10 * 60 * 1000 // 10 minutes
+  });
+
+  // Dispatch real email to user's registered inbox
+  await sendPasswordResetEmail(matchedUser.email, code, matchedUser.display_name).catch((err) => {
+    console.error('[MAILER FAILED]', err.message);
+  });
+
+  return {
+    ok: true,
+    message: `Verification code sent to ${matchedUser.email}. Please check your inbox.`,
+    reset_token: resetToken
+  };
+}
+
+async function verifyResetCode(resetToken, code) {
+  const entry = resetStore.get(resetToken);
+  if (!entry || entry.expiresAt < Date.now()) {
+    const err = new Error('Verification session has expired. Please request a new code.');
+    err.status = 400;
+    throw err;
+  }
+
+  if (String(code || '').trim() !== String(entry.code).trim()) {
+    const err = new Error('Invalid 6-digit verification code. Please check your email and try again.');
+    err.status = 400;
+    throw err;
+  }
+
+  entry.verified = true;
+  return { ok: true, message: 'Verification successful. Please enter your new password.' };
+}
+
+async function resetPassword(resetToken, newPassword) {
+  const entry = resetStore.get(resetToken);
+  if (!entry || !entry.verified || entry.expiresAt < Date.now()) {
+    const err = new Error('Reset session has expired or is invalid. Please request a new verification code.');
+    err.status = 400;
+    throw err;
+  }
+
+  if (!newPassword || typeof newPassword !== 'string' || newPassword.length < 6) {
+    const err = new Error('New password must have at least 6 characters.');
+    err.status = 400;
+    throw err;
+  }
+
+  const hash = await bcrypt.hash(newPassword, 10);
+  await prisma.user.update({
+    where: { id: entry.userId },
+    data: {
+      password_hash: hash,
+      must_change_password: false
+    }
+  });
+
+  resetStore.delete(resetToken);
+
+  return {
+    ok: true,
+    message: 'Your password has been successfully updated! You can now sign in.'
+  };
+}
+
+module.exports = {
+  login,
+  register,
+  changePassword,
+  getMe,
+  requestResetCode,
+  verifyResetCode,
+  resetPassword
+};

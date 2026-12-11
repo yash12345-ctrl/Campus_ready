@@ -1,0 +1,11 @@
+.section-layout {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+}
+
+@media (max-width: 800px) {
+  .section-layout {
+    grid-template-columns: 1fr;
+  }
+}

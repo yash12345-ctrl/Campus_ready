@@ -1,0 +1,23 @@
+.student-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.student-table th {
+  text-align: left;
+  padding: 12px 14px;
+  background: #f8fafc;
+  color: var(--muted);
+  font-weight: 600;
+  border-bottom: 1px solid var(--line);
+}
+
+.student-table td {
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.student-table tr:hover td {
+  background: #f8fafc;
+}

@@ -1,0 +1,62 @@
+# Dependencies
+node_modules/
+**/node_modules/
+
+# Environment variables & secrets (NEVER push to GitHub)
+.env
+.env.*
+**/.env
+**/.env.*
+!.env.example
+!**/.env.example
+
+# Build outputs (Frontend / Vite / TypeScript)
+dist/
+**/dist/
+dist-ssr/
+build/
+*.tsbuildinfo
+
+# Desktop / Electron build artifacts
+desktop/out/
+desktop/release/
+*.AppImage
+*.exe
+*.dmg
+*.deb
+*.rpm
+
+# Prisma / Local databases
+*.db
+*.db-journal
+*.sqlite
+*.sqlite3
+
+# Logs & runtime caches
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+.cache/
+.vite/
+coverage/
+
+# Compiler / temporary runner artifacts
+*.o
+*.out
+*.class
+__pycache__/
+*.pyc
+tmp/
+
+# Editor & OS files
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~

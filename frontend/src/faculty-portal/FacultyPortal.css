@@ -1,0 +1,30 @@
+/* Faculty Portal Main Layout */
+.faculty-portal-wrapper {
+  min-height: 100vh;
+  background-color: #f8fafc;
+  display: flex;
+  flex-direction: column;
+}
+
+.faculty-portal-body {
+  display: flex;
+  flex: 1;
+  min-height: calc(100vh - 60px);
+}
+
+.faculty-portal-main {
+  flex: 1;
+  min-width: 0;
+  padding: 24px 32px 60px;
+  overflow-x: hidden;
+  box-sizing: border-box;
+}
+
+@media (max-width: 900px) {
+  .faculty-portal-body {
+    flex-direction: column;
+  }
+  .faculty-portal-main {
+    padding: 16px;
+  }
+}

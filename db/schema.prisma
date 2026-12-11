@@ -1,0 +1,245 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+  output   = "../backend/node_modules/.prisma/client"
+}
+
+
+
+enum Role {
+  student
+  faculty
+}
+
+enum ActivityKind {
+  quiz
+  maze
+  code
+}
+
+model User {
+  id                   String           @id @default(uuid()) @db.Uuid
+  reg_no               String           @unique
+  display_name         String           @default("")
+  email                String?
+  phone                String?
+  college              String?
+  year                 Int?
+  section              String?
+  role                 Role             @default(student)
+  password_hash        String
+  must_change_password Boolean          @default(false)
+  is_admin             Boolean          @default(false)
+  active               Boolean          @default(true)
+  class_id             Int?
+  created_at           DateTime         @default(now())
+  last_login_at        DateTime?
+
+  class                Class?           @relation(fields: [class_id], references: [id], onDelete: SetNull)
+  progress             Progress?
+  attempts             Attempt[]
+  events               Event[]
+  exam_attempts        ExamAttempt[]
+  faculty_classes      FacultyClass[]
+
+  @@map("cq_users")
+}
+
+model Class {
+  id              Int            @id @default(autoincrement())
+  code            String         @unique
+  name            String
+  dept            String?
+  year            Int?
+  sec             String?
+  ay              String?
+  institution     String?
+  created_at      DateTime       @default(now())
+
+  users           User[]
+  exams           Exam[]
+  faculty_classes FacultyClass[]
+
+  @@map("cq_classes")
+}
+
+model FacultyClass {
+  id         Int    @id @default(autoincrement())
+  faculty_id String @db.Uuid
+  class_id   Int
+
+  faculty    User   @relation(fields: [faculty_id], references: [id], onDelete: Cascade)
+  class      Class  @relation(fields: [class_id], references: [id], onDelete: Cascade)
+
+  @@unique([faculty_id, class_id])
+  @@map("cq_faculty_classes")
+}
+
+model Progress {
+  user_id          String    @id @db.Uuid
+  xp               Int       @default(0)
+  completed        String[]  @default([])
+  attempts         Int       @default(0)
+  streak           Int       @default(0)
+  best_streak      Int       @default(0)
+  last_active_date DateTime? @db.Date
+  last_seen        DateTime?
+
+  user             User      @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@map("cq_progress")
+}
+
+model Attempt {
+  id          BigInt       @id @default(autoincrement())
+  user_id     String       @db.Uuid
+  activity_id String
+  kind        ActivityKind
+  answer      String?
+  source_code String?  @db.Text
+  stdin       String?  @db.Text
+  stdout      String?  @db.Text
+  stderr      String?  @db.Text
+  result      String
+  score       Int      @default(0)
+  paste_count Int      @default(0)
+  lang        String?
+  created_at  DateTime @default(now())
+
+  user        User     @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@index([user_id, created_at(sort: Desc)])
+  @@map("cq_attempts")
+}
+
+model Event {
+  id          BigInt   @id @default(autoincrement())
+  user_id     String   @db.Uuid
+  type        String
+  activity_id String?
+  metadata    Json     @default("{}")
+  created_at  DateTime @default(now())
+
+  user        User     @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@index([user_id, created_at(sort: Desc)])
+  @@map("cq_events")
+}
+
+model Track {
+  id         String   @id
+  name       String
+  icon       String
+  blurb      String?
+  created_at DateTime @default(now())
+
+  topics     Topic[]
+
+  @@map("cq_tracks")
+}
+
+model Topic {
+  id         String   @id
+  track_id   String
+  name       String
+  icon       String
+  notes      String[] @default([])
+  created_at DateTime @default(now())
+
+  track      Track    @relation(fields: [track_id], references: [id], onDelete: Cascade)
+
+  @@map("cq_topics")
+}
+
+model Question {
+  id          BigInt   @id @default(autoincrement())
+  slug        String   @unique
+  title       String
+  type        String   // 'mcq' | 'code'
+  question    String   @db.Text
+  code        String?  @db.Text
+  options     Json?    // Array of options for MCQ
+  answer      String?
+  hint        String?  @db.Text
+  explain     String?  @db.Text
+  topic       String   @default("custom")
+  level       Int      @default(1)
+  interview   Boolean  @default(false)
+  active      Boolean  @default(true)
+  class_id    Int?
+  created_by  String?  @db.Uuid
+  samples     Json?    // Array of { in, out }
+  tests       Json?    // Array of { in, out }
+  solution    String?  @db.Text
+  lang        String?
+  created_at  DateTime @default(now())
+
+  @@map("cq_questions")
+}
+
+
+model Exam {
+  id           Int           @id @default(autoincrement())
+  class_id     Int?
+  title        String
+  instructions String?       @db.Text
+  opens_at     DateTime
+  closes_at    DateTime
+  duration_min Int           @default(30)
+  config       Json          @default("{}")
+  created_by   String        @db.Uuid
+  created_at   DateTime      @default(now())
+
+  class        Class?        @relation(fields: [class_id], references: [id], onDelete: SetNull)
+  attempts     ExamAttempt[]
+
+  @@map("cq_exams")
+}
+
+model ExamAttempt {
+  id               Int        @id @default(autoincrement())
+  exam_id          Int
+  user_id          String     @db.Uuid
+  status           String     @default("in_progress") // 'in_progress', 'submitted', 'paused'
+  deadline         DateTime
+  session_id       String
+  questions        Json       // Array of question IDs
+  answers          Json       @default("{}")
+  code             Json       @default("{}")
+  score            Int        @default(0)
+  max_score        Int        @default(0)
+  answered         Int        @default(0)
+  current_q        String?
+  last_beat        DateTime?
+  last_snapshot    String?    @db.Text
+  last_snapshot_at DateTime?
+  submitted_at     DateTime?
+  message          String?
+  message_at       DateTime?
+  perms            Json       @default("{}")
+  created_at       DateTime   @default(now())
+
+  exam             Exam       @relation(fields: [exam_id], references: [id], onDelete: Cascade)
+  user             User       @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  flags            ExamFlag[]
+
+  @@map("cq_exam_attempts")
+}
+
+model ExamFlag {
+  id         Int         @id @default(autoincrement())
+  attempt_id Int
+  type       String
+  detail     String?
+  weight     Int         @default(1)
+  created_at DateTime    @default(now())
+
+  attempt    ExamAttempt @relation(fields: [attempt_id], references: [id], onDelete: Cascade)
+
+  @@index([attempt_id, created_at(sort: Desc)])
+  @@map("cq_exam_flags")
+}

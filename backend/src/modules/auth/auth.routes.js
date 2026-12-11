@@ -1,0 +1,14 @@
+'use strict';
+const express = require('express');
+const router = express.Router();
+const authController = require('./auth.controller');
+const auth = require('../../middlewares/auth.middleware');
+
+router.post('/login', authController.login);
+router.post('/register', authController.register);
+router.post('/forgot-password/request', authController.forgotPasswordRequest);
+router.post('/forgot-password/verify', authController.forgotPasswordVerify);
+router.post('/forgot-password/reset', authController.forgotPasswordReset);
+router.post('/change-password', auth, authController.changePassword);
+
+module.exports = router;

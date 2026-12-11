@@ -1,0 +1,426 @@
+/* Apple-style Practice Curriculum & Topic Detail */
+.apple-practice-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', var(--sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Header Banner */
+.apple-practice-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.apple-practice-title {
+  margin: 0 0 4px;
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  color: #0f172a;
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', var(--display);
+}
+
+.apple-practice-sub {
+  margin: 0;
+  font-size: 14px;
+  color: #64748b;
+}
+
+.apple-practice-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.apple-practice-search {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.9);
+  border: 1px solid rgba(15, 23, 42, 0.09);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.apple-practice-search:focus-within {
+  border-color: #007aff;
+  box-shadow: 0 0 0 3px rgba(0, 122, 255, 0.12);
+}
+
+.apple-practice-search input {
+  border: none;
+  outline: none;
+  background: transparent;
+  font-size: 13px;
+  color: #0f172a;
+  width: 170px;
+  font-family: inherit;
+}
+
+.apple-practice-search input::placeholder {
+  color: #94a3b8;
+}
+
+/* Segmented Filter */
+.apple-segmented {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 9999px;
+  background: rgba(15, 23, 42, 0.05);
+  border: 1px solid rgba(15, 23, 42, 0.05);
+}
+
+.apple-segmented-btn {
+  border: none;
+  background: transparent;
+  padding: 5px 12px;
+  border-radius: 9999px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: #475569;
+  cursor: pointer;
+  transition: background-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.apple-segmented-btn:hover {
+  color: #0f172a;
+}
+
+.apple-segmented-btn.active {
+  background: #ffffff;
+  color: #0f172a;
+  font-weight: 600;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+
+/* Topic Grid */
+.apple-topics-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+@media (max-width: 1024px) {
+  .apple-topics-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .apple-topics-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.apple-topic-card {
+  background: #ffffff;
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  border-radius: 20px;
+  padding: 20px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 16px;
+  box-shadow: 0 2px 10px -2px rgba(15, 23, 42, 0.04);
+  transition:
+    transform 0.2s cubic-bezier(0.25, 0.1, 0.25, 1),
+    box-shadow 0.2s ease,
+    border-color 0.2s ease;
+}
+
+.apple-topic-card:hover {
+  transform: translateY(-2px);
+  border-color: rgba(0, 122, 255, 0.25);
+  box-shadow: 0 12px 26px -10px rgba(15, 23, 42, 0.1);
+}
+
+.apple-topic-card:active {
+  transform: scale(0.99);
+}
+
+.apple-topic-card-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.apple-topic-icon {
+  width: 46px;
+  height: 46px;
+  border-radius: 13px;
+  background: #f1f5f9;
+  border: 1px solid rgba(15, 23, 42, 0.05);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 24px;
+}
+
+.apple-topic-pct {
+  font-size: 11.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  padding: 3px 9px;
+  border-radius: 9999px;
+  background: rgba(15, 23, 42, 0.05);
+  color: #475569;
+}
+
+.apple-topic-pct.done {
+  background: rgba(22, 163, 74, 0.12);
+  color: #15803d;
+}
+
+.apple-topic-name {
+  margin: 0 0 4px;
+  font-size: 16.5px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: #0f172a;
+}
+
+.apple-topic-count {
+  margin: 0;
+  font-size: 12.5px;
+  color: #64748b;
+  font-variant-numeric: tabular-nums;
+}
+
+.apple-progress-track {
+  width: 100%;
+  height: 6px;
+  border-radius: 9999px;
+  background: rgba(15, 23, 42, 0.07);
+  overflow: hidden;
+}
+
+.apple-progress-fill {
+  height: 100%;
+  border-radius: 9999px;
+  background: linear-gradient(90deg, #0a84ff 0%, #5856d6 100%);
+  transition: width 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.apple-progress-fill.done {
+  background: linear-gradient(90deg, #22c55e 0%, #16a34a 100%);
+}
+
+/* Topic Detail View */
+.apple-back-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-start;
+  padding: 7px 14px;
+  border-radius: 9999px;
+  border: 1px solid rgba(15, 23, 42, 0.09);
+  background: rgba(255, 255, 255, 0.9);
+  color: #334155;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+  transition: background-color 0.15s ease, color 0.15s ease, transform 0.12s ease;
+}
+
+.apple-back-pill:hover {
+  background: #ffffff;
+  color: #007aff;
+}
+
+.apple-back-pill:active {
+  transform: scale(0.97);
+}
+
+.apple-detail-card {
+  background: #ffffff;
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  border-radius: 22px;
+  padding: 24px 26px;
+  box-shadow: 0 6px 24px -10px rgba(15, 23, 42, 0.07);
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.apple-detail-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.apple-detail-title-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.apple-detail-icon {
+  width: 54px;
+  height: 54px;
+  border-radius: 15px;
+  background: #f1f5f9;
+  border: 1px solid rgba(15, 23, 42, 0.06);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 28px;
+}
+
+.apple-detail-title-row h1 {
+  margin: 0 0 3px;
+  font-size: 23px;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  color: #0f172a;
+}
+
+.apple-detail-title-row p {
+  margin: 0;
+  font-size: 13.5px;
+  color: #64748b;
+}
+
+/* Key Concepts Callout */
+.apple-concepts-box {
+  background: rgba(0, 122, 255, 0.045);
+  border: 1px solid rgba(0, 122, 255, 0.14);
+  border-radius: 14px;
+  padding: 14px 18px;
+}
+
+.apple-concepts-box h4 {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #0051d5;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.apple-concepts-box ul {
+  margin: 0;
+  padding-left: 18px;
+  color: #334155;
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+/* Grouped Problem List */
+.apple-problem-list {
+  border-radius: 16px;
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  overflow: hidden;
+  background: #ffffff;
+}
+
+.apple-problem-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 14px 18px;
+  border-bottom: 1px solid rgba(15, 23, 42, 0.06);
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.apple-problem-row:last-child {
+  border-bottom: none;
+}
+
+.apple-problem-row:hover {
+  background: rgba(0, 122, 255, 0.04);
+}
+
+.apple-problem-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.apple-problem-title {
+  font-size: 14.5px;
+  font-weight: 600;
+  color: #0f172a;
+  letter-spacing: -0.01em;
+}
+
+.apple-problem-tags {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  flex-wrap: wrap;
+}
+
+.apple-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 9999px;
+  font-size: 11px;
+  font-weight: 600;
+  background: rgba(15, 23, 42, 0.05);
+  color: #475569;
+}
+
+.apple-tag-code {
+  background: rgba(0, 122, 255, 0.1);
+  color: #007aff;
+}
+
+.apple-tag-mcq {
+  background: rgba(245, 158, 11, 0.12);
+  color: #b45309;
+}
+
+.apple-solve-btn {
+  padding: 7px 14px;
+  border-radius: 9999px;
+  border: none;
+  background: linear-gradient(145deg, #0a84ff 0%, #0051d5 100%);
+  color: #ffffff;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  flex-shrink: 0;
+  box-shadow: 0 2px 8px rgba(0, 122, 255, 0.24);
+  transition: transform 0.14s ease, box-shadow 0.14s ease;
+}
+
+.apple-solve-btn.review {
+  background: rgba(15, 23, 42, 0.06);
+  color: #0f172a;
+  box-shadow: none;
+}
+
+.apple-solve-btn:hover {
+  transform: translateY(-1px);
+}
+
+.apple-empty-state {
+  padding: 32px 16px;
+  text-align: center;
+  color: #94a3b8;
+  font-size: 13.5px;
+}
+

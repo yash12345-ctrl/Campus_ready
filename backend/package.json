@@ -1,0 +1,32 @@
+{
+  "name": "campusready-backend",
+  "version": "1.0.0",
+  "description": "CampusReady Backend API with Prisma ORM and Express",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "db:push": "prisma db push",
+    "db:generate": "prisma generate",
+    "db:seed": "node src/db/seed.js",
+    "db:seed:students": "node src/db/seed_students.js",
+    "db:seed:faculty": "node src/db/seed_faculty.js",
+    "db:seed:all": "node src/db/seed.js && node src/db/seed_students.js && node src/db/seed_faculty.js"
+  },
+  "prisma": {
+    "schema": "../db/schema.prisma"
+  },
+  "dependencies": {
+    "@prisma/client": "^5.22.0",
+    "bcryptjs": "^2.4.3",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "jsonwebtoken": "^9.0.2",
+    "nodemailer": "^10.3.1",
+    "ws": "^8.23.0"
+  },
+  "devDependencies": {
+    "prisma": "^5.22.0"
+  }
+}

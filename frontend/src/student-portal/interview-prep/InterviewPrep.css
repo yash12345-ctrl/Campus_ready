@@ -1,0 +1,6 @@
+.interview-hero {
+  background: linear-gradient(135deg, #1e1b4b 0%, #312e81 60%, #4338ca 120%);
+  color: #fff;
+  border-radius: 12px;
+  padding: 24px;
+}
