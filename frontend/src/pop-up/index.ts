@@ -1,4 +1,4 @@
-export { ExamFullscreenPopup, exitFullscreenSafe } from './ExamFullscreenPopup';
+export { ExamFullscreenPopup, exitFullscreenSafe, lockExamKeys } from './ExamFullscreenPopup';
 export type {
   ExamFullscreenPopupProps,
   ViolationReason,

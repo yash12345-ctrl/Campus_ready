@@ -1,7 +1,7 @@
 'use strict';
 const prisma = require('../../db/prisma');
-const bcrypt = require('bcryptjs');
 const { bust } = require('../../db/cache');
+const { hashPassword } = require('../../utils/crypto');
 
 async function getFacultyList() {
   const faculty = await prisma.user.findMany({
@@ -34,7 +34,7 @@ async function getFacultyList() {
 }
 
 async function addFaculty(data) {
-  const hash = await bcrypt.hash(data.password, 10);
+  const hash = await hashPassword(data.password);
   const user = await prisma.user.create({
     data: {
       reg_no: data.reg_no,
@@ -61,7 +61,7 @@ async function updateFaculty(id, data) {
   const updateData = {};
   if (data.active !== undefined) updateData.active = Boolean(data.active);
   if (data.name !== undefined) updateData.display_name = String(data.name);
-  if (data.password) updateData.password_hash = await bcrypt.hash(data.password, 10);
+  if (data.password) updateData.password_hash = await hashPassword(data.password);
 
   const user = await prisma.user.update({
     where: { id },

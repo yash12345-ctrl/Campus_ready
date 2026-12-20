@@ -291,10 +291,10 @@
   color: var(--cr-muted);
 }
 
-/* Hero Body (Features Left + Image Showcase Right) */
+/* Hero Body (Features) */
 .cr-hero-body {
   display: grid;
-  grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
+  grid-template-columns: 1fr;
   gap: 28px;
   align-items: center;
   margin-bottom: 26px;

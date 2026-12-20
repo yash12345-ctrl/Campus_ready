@@ -1,6 +1,6 @@
 'use strict';
 const prisma = require('../../db/prisma');
-const bcrypt = require('bcryptjs');
+const { hashPassword } = require('../../utils/crypto');
 
 async function getClasses() {
   return prisma.class.findMany({
@@ -51,7 +51,7 @@ async function importStudentsCsv(classId, csvText) {
         moved.push(reg_no);
       }
     } else {
-      const hash = await bcrypt.hash(pw, 10);
+      const hash = await hashPassword(pw);
       const u = await prisma.user.create({
         data: {
           reg_no,

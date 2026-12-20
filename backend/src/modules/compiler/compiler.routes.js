@@ -75,7 +75,7 @@ router.post('/run', auth, async (req, res) => {
     }
     if (!compileAllowed(req, res)) return;
 
-    const x = await compiler.execute(source_code, stdin, { lang: maze ? 'c' : lang });
+    const x = await compiler.execute(source_code, stdin, { lang });
     const success = maze ? x.status === 'ok' && checkMaze(n, x.stdout) : false;
     let awarded = 0, progress = null;
 
@@ -85,7 +85,8 @@ router.post('/run', auth, async (req, res) => {
         stdin,
         stdout: x.stdout.slice(0, 2000),
         stderr: (x.compile_output || x.stderr).slice(0, 4000),
-        paste_count
+        paste_count,
+        lang
       });
       const touchRes = await studentService.touch(req.user.id, activity_id, 20, success);
       awarded = touchRes.awarded;

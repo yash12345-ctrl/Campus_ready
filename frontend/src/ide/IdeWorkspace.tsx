@@ -25,6 +25,8 @@ interface IdeWorkspaceProps {
   isSubmitting?: boolean;
   submitResults?: SubmitResult | null;
   fullHeight?: boolean;
+  disableContextMenu?: boolean;
+  disableClipboard?: boolean;
   onCodeChange: (code: string) => void;
   onLangChange: (lang: IdeLanguage) => void;
   onReset?: () => void;
@@ -40,6 +42,8 @@ export const IdeWorkspace: React.FC<IdeWorkspaceProps> = ({
   isSubmitting = false,
   submitResults = null,
   fullHeight = false,
+  disableContextMenu = false,
+  disableClipboard = false,
   onCodeChange,
   onLangChange,
   onReset,
@@ -182,6 +186,8 @@ export const IdeWorkspace: React.FC<IdeWorkspaceProps> = ({
           lang={lang}
           theme={theme}
           diagnostics={diagnostics}
+          disableContextMenu={disableContextMenu}
+          disableClipboard={disableClipboard}
           onChange={onCodeChange}
           onRun={handleRunInteractive}
           onSubmit={onSubmit}

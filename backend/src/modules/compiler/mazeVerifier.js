@@ -15,7 +15,11 @@ function checkMaze(n, output) {
   }
   const goal = `${r},${c}`;
   r = 1; c = 1;
-  const cmds = output.trim().split(/\s+/).filter(Boolean);
+  const cmds = output
+    .trim()
+    .split(/\s+/)
+    .map((c) => c.toUpperCase())
+    .filter(Boolean);
   if (!cmds.length || cmds.length > 150) return false;
   for (const cmd of cmds) {
     if (!delta[cmd]) return false;

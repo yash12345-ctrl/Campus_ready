@@ -26,7 +26,9 @@ model User {
   reg_no               String           @unique
   display_name         String           @default("")
   email                String?
+  email_hash           String?
   phone                String?
+  phone_hash           String?
   college              String?
   year                 Int?
   section              String?
@@ -45,7 +47,13 @@ model User {
   events               Event[]
   exam_attempts        ExamAttempt[]
   faculty_classes      FacultyClass[]
+  discussions          Discussion[]
+  discussion_replies   DiscussionReply[]
+  discussion_votes     DiscussionVote[]
+  contributions        Contribution[]
 
+  @@index([email_hash])
+  @@index([phone_hash])
   @@map("cq_users")
 }
 
@@ -242,4 +250,78 @@ model ExamFlag {
 
   @@index([attempt_id, created_at(sort: Desc)])
   @@map("cq_exam_flags")
+}
+
+model Discussion {
+  id         Int               @id @default(autoincrement())
+  user_id    String            @db.Uuid
+  title      String
+  body       String            @db.Text
+  category   String            @default("general")
+  topic_id   String?
+  pinned     Boolean           @default(false)
+  created_at DateTime          @default(now())
+  updated_at DateTime          @updatedAt
+
+  author     User              @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  replies    DiscussionReply[]
+  votes      DiscussionVote[]
+
+  @@index([created_at(sort: Desc)])
+  @@map("cq_discussions")
+}
+
+model DiscussionReply {
+  id            Int        @id @default(autoincrement())
+  discussion_id Int
+  user_id       String     @db.Uuid
+  body          String     @db.Text
+  created_at    DateTime   @default(now())
+
+  discussion    Discussion @relation(fields: [discussion_id], references: [id], onDelete: Cascade)
+  author        User       @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@index([discussion_id, created_at(sort: Asc)])
+  @@map("cq_discussion_replies")
+}
+
+model DiscussionVote {
+  id            Int        @id @default(autoincrement())
+  discussion_id Int
+  user_id       String     @db.Uuid
+  created_at    DateTime   @default(now())
+
+  discussion    Discussion @relation(fields: [discussion_id], references: [id], onDelete: Cascade)
+  user          User       @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@unique([discussion_id, user_id])
+  @@map("cq_discussion_votes")
+}
+
+model Contribution {
+  id           Int      @id @default(autoincrement())
+  user_id      String   @db.Uuid
+  kind         String   @default("coding")
+  title        String
+  topic        String   @default("arrays")
+  level        Int      @default(2)
+  company_tag  String?
+  statement    String   @db.Text
+  sample_input String?  @db.Text
+  sample_out   String?  @db.Text
+  options      Json?
+  answer_index Int?
+  hint         String?  @db.Text
+  solution     String?  @db.Text
+  status       String   @default("pending")
+  review_note  String?  @db.Text
+  reviewed_by  String?  @db.Uuid
+  created_at   DateTime @default(now())
+  updated_at   DateTime @updatedAt
+
+  author       User     @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@index([user_id, created_at(sort: Desc)])
+  @@index([status, created_at(sort: Desc)])
+  @@map("cq_contributions")
 }

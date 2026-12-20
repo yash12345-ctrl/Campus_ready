@@ -1,6 +1,7 @@
 'use strict';
 const prisma = require('../../db/prisma');
 const { cached } = require('../../db/cache');
+const { decryptField } = require('../../utils/crypto');
 
 async function getFullBoard() {
   return cached('board', 15000, async () => {
@@ -29,7 +30,7 @@ async function getFullBoard() {
       return {
         user_id: r.user_id,
         reg_no: r.reg_no,
-        display_name: r.display_name,
+        display_name: decryptField(r.display_name),
         class_id: r.class_id,
         xp: Number(r.xp || 0),
         solved: Number(r.solved || 0),

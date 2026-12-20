@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import './HomeDashboard.css';
-import { User, Progress, Topic, Question, Track, LeaderboardEntry, Exam } from '../../types';
+import { User, Progress, Topic, Question, Track, LeaderboardEntry, Exam, DailyStatus } from '../../types';
 import { apiRequest } from '../../api/client';
-import { ArrowRight, ArrowUpRight, Check, ChevronRight, CircleCheck, Zap, Flame, Trophy } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, Calendar, Check, ChevronRight, CircleCheck, Clock, Flame, LayoutGrid, Sparkles, Trophy, Zap } from 'lucide-react';
 
 interface HomeDashboardProps {
   user: User;
@@ -11,6 +11,7 @@ interface HomeDashboardProps {
   questions: Question[];
   tracks?: Track[];
   dailyQuestion?: Question;
+  dailyStatus?: DailyStatus | null;
   onSelectTopic: (topicId: string) => void;
   onSelectQuestion: (questionId: string) => void;
   onNavigate: (tab: string) => void;
@@ -46,6 +47,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
   questions,
   tracks = [],
   dailyQuestion,
+  dailyStatus = null,
   onSelectQuestion,
   onNavigate
 }) => {
@@ -53,6 +55,22 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
   const [onlineCount, setOnlineCount] = useState<number>(1);
   const [userRank, setUserRank] = useState<number | null>(null);
   const [upcomingExams, setUpcomingExams] = useState<Exam[]>([]);
+  const [nextResetLabel, setNextResetLabel] = useState<string>('');
+
+  useEffect(() => {
+    const computeCountdown = () => {
+      const now = new Date();
+      const nextMidnight = new Date(now);
+      nextMidnight.setHours(24, 0, 0, 0);
+      const diffMs = Math.max(0, nextMidnight.getTime() - now.getTime());
+      const hrs = Math.floor(diffMs / 3600000);
+      const mins = Math.floor((diffMs % 3600000) / 60000);
+      setNextResetLabel(`${hrs}h ${String(mins).padStart(2, '0')}m`);
+    };
+    computeCountdown();
+    const timer = setInterval(computeCountdown, 60000);
+    return () => clearInterval(timer);
+  }, []);
 
   useEffect(() => {
     async function loadAuxData() {
@@ -89,6 +107,14 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
   const levelPct = Math.round((xpInLevel / XP_PER_LEVEL) * 100);
 
   const activeDaily = dailyQuestion || questions.find((q) => q.type === 'code') || questions[0];
+  const todayIsoLocal = new Date().toLocaleDateString('en-CA');
+  const dailyDateTag = `daily-${dailyStatus?.date || todayIsoLocal}`;
+  const isDailyCompleted = Boolean(
+    dailyStatus?.completedToday || (progress.completed || []).includes(dailyDateTag)
+  );
+  const dailyBonusXp = dailyStatus?.bonusXp ?? 15;
+  const activeStreak = dailyStatus ? Math.max(dailyStatus.streak, progress.streak) : progress.streak;
+  const weekHistory = dailyStatus?.weekHistory || [];
   const nextUnsolved =
     questions.find((q) => !progress.completed.includes(q.id) && q.id !== activeDaily?.id) || questions[0];
 
@@ -121,33 +147,80 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
       {/* Page header */}
       <header className="hd-header">
         <div className="hd-header-pattern" aria-hidden="true" />
+        <div className="hd-header-glow" aria-hidden="true" />
+
         <div className="hd-header-text">
-          <p className="hd-eyebrow">{todayLabel}</p>
+          <div className="hd-eyebrow-row">
+            <span className="hd-eyebrow-pill">
+              <Calendar size={12} strokeWidth={2.2} />
+              <span>{todayLabel}</span>
+            </span>
+            <span className="hd-eyebrow-live">
+              <span className="hd-live-dot" aria-hidden="true" />
+              <span>
+                {onlineCount} {onlineCount === 1 ? 'peer' : 'peers'} practicing
+              </span>
+            </span>
+          </div>
+
           <h1 className="hd-title">
-            {greeting()}, {firstName}
+            {greeting()}, <span>{firstName}</span>
           </h1>
           <p className="hd-subtitle">
-            Level {currentLevel} · {levelTitle}. {xpToNext} XP until {nextLevelName}.
+            Only <strong>{xpToNext} XP</strong> away from reaching <strong>{nextLevelName}</strong>. Pick up where you left off or explore new topics.
           </p>
-          <div className="hd-level">
-            <span className="hd-level-tag">Lv {currentLevel}</span>
-            <div className="hd-level-bar">
-              <span style={{ width: `${Math.max(2, levelPct)}%` }} />
-            </div>
-            <span className="hd-level-tag hd-level-next">Lv {currentLevel + 1}</span>
+
+          <div className="hd-header-actions">
+            <button
+              className="hd-btn hd-btn-light"
+              onClick={() => (nextUnsolved ? onSelectQuestion(nextUnsolved.id) : onNavigate('practice-topics'))}
+            >
+              <span>Continue practice</span>
+              <ArrowRight size={15} strokeWidth={2.2} className="hd-btn-arrow" />
+            </button>
+            <button className="hd-btn hd-btn-ghost-dark" onClick={() => onNavigate('practice-topics')}>
+              <LayoutGrid size={14} strokeWidth={2} />
+              <span>Browse problems</span>
+            </button>
           </div>
         </div>
-        <div className="hd-header-actions">
-          <button className="hd-btn hd-btn-ghost-dark" onClick={() => onNavigate('practice-topics')}>
-            Browse problems
-          </button>
-          <button
-            className="hd-btn hd-btn-light"
-            onClick={() => (nextUnsolved ? onSelectQuestion(nextUnsolved.id) : onNavigate('practice-topics'))}
+
+        <div className="hd-level-card" aria-label={`Level ${currentLevel} ${levelTitle} progress`}>
+          <div className="hd-level-card-head">
+            <div className="hd-level-badge">
+              <span className="hd-level-emblem">
+                <Sparkles size={15} strokeWidth={2.2} />
+              </span>
+              <div className="hd-level-meta">
+                <span className="hd-level-kicker">Current Rank</span>
+                <strong className="hd-level-name">
+                  Level {currentLevel} · {levelTitle}
+                </strong>
+              </div>
+            </div>
+            <span className="hd-level-xp">
+              {xpInLevel}
+              <span> / {XP_PER_LEVEL} XP</span>
+            </span>
+          </div>
+
+          <div
+            className="hd-level-bar"
+            role="progressbar"
+            aria-valuenow={levelPct}
+            aria-valuemin={0}
+            aria-valuemax={100}
           >
-            Continue practice
-            <ArrowRight size={14} strokeWidth={2} />
-          </button>
+            <span style={{ width: `${Math.max(4, levelPct)}%` }} />
+          </div>
+
+          <div className="hd-level-card-foot">
+            <span className="hd-level-tag">Lv {currentLevel}</span>
+            <span className="hd-level-remaining">
+              {xpToNext} XP to {nextLevelName}
+            </span>
+            <span className="hd-level-tag hd-level-next">Lv {currentLevel + 1}</span>
+          </div>
         </div>
       </header>
 
@@ -182,11 +255,13 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
         <div className="hd-stat hd-stat-amber">
           <span className="hd-stat-label"><span className="hd-stat-ico"><Flame size={13} strokeWidth={2.2} /></span>Current streak</span>
           <span className="hd-stat-value">
-            {progress.streak}
-            <span className="hd-stat-unit">{progress.streak === 1 ? 'day' : 'days'}</span>
+            {activeStreak}
+            <span className="hd-stat-unit">{activeStreak === 1 ? 'day' : 'days'}</span>
           </span>
           <span className="hd-stat-foot hd-stat-foot-spaced">
-            {progress.streak > 0 ? 'Solve one today to keep it going' : 'Solve a problem to start a streak'}
+            {isDailyCompleted
+              ? "Today's streak challenge completed"
+              : 'Solve today’s daily challenge to extend streak'}
           </span>
         </div>
 
@@ -205,26 +280,82 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
           <section className="hd-panel">
             <div className="hd-panel-head">
               <h2>Today</h2>
+
+              <div className="hd-streak-head">
+                {weekHistory.length > 0 && (
+                  <div className="hd-week-strip" aria-label="Last 7 days daily streak">
+                    {weekHistory.map((d) => (
+                      <span
+                        key={d.date}
+                        className={`hd-week-day ${d.completed ? 'done' : ''} ${d.isToday ? 'today' : ''}`}
+                        title={`${d.date}: ${d.completed ? 'Completed' : d.isToday ? 'Pending today' : 'Missed'}`}
+                      >
+                        {d.completed ? <Check size={10} strokeWidth={3} /> : d.label.slice(0, 1)}
+                      </span>
+                    ))}
+                  </div>
+                )}
+                <span className={`hd-streak-badge ${isDailyCompleted ? 'done' : ''}`}>
+                  <Flame size={12} strokeWidth={2.3} />
+                  <span>{activeStreak}d streak</span>
+                </span>
+              </div>
             </div>
 
             <div className="hd-today">
               {activeDaily && (
-                <article className="hd-task hd-task-featured">
-                  <div className="hd-task-meta">
-                    <span className="hd-task-kind">Daily challenge</span>
-                    <span className={`hd-diff ${dailyDiff.cls}`}>{dailyDiff.label}</span>
-                  </div>
-                  <h3 className="hd-task-title">{activeDaily.title}</h3>
-                  <p className="hd-task-desc">{activeDaily.statement || activeDaily.q}</p>
-                  <div className="hd-task-foot">
-                    <span className="hd-task-info">
-                      {topicName(activeDaily.topic)} · {activeDaily.type === 'mcq' ? 'MCQ' : 'Coding'} · +{activeDaily.xp || 20} XP
-                    </span>
-                    <button className="hd-btn hd-btn-primary hd-btn-sm" onClick={() => onSelectQuestion(activeDaily.id)} id="btn-solve-daily">
-                      Solve
-                    </button>
-                  </div>
-                </article>
+                isDailyCompleted ? (
+                  <article className="hd-task hd-task-completed">
+                    <div className="hd-task-meta">
+                      <span className="hd-task-kind hd-daily-done-label">
+                        <CircleCheck size={14} strokeWidth={2.3} />
+                        <span>Today&apos;s streak completed</span>
+                      </span>
+                      <span className="hd-daily-reset">
+                        <Clock size={12} />
+                        <span>Next in {nextResetLabel || 'tomorrow'}</span>
+                      </span>
+                    </div>
+
+                    <h3 className="hd-task-title">Today&apos;s streak question is over!</h3>
+                    <p className="hd-task-desc">
+                      You solved <strong>{activeDaily.title}</strong> and secured your{' '}
+                      <strong>{activeStreak}-day streak</strong> (+{dailyBonusXp} bonus XP). A fresh random question unlocks tomorrow.
+                    </p>
+
+                    <div className="hd-task-foot">
+                      <span className="hd-task-info">
+                        {topicName(activeDaily.topic)} · Completed today
+                      </span>
+                      <button
+                        className="hd-btn hd-btn-secondary hd-btn-sm"
+                        onClick={() => onSelectQuestion(activeDaily.id)}
+                        id="btn-solve-daily"
+                      >
+                        Review
+                      </button>
+                    </div>
+                  </article>
+                ) : (
+                  <article className="hd-task hd-task-featured">
+                    <div className="hd-task-meta">
+                      <span className="hd-task-kind">
+                        Daily streak challenge · +{dailyBonusXp} XP bonus
+                      </span>
+                      <span className={`hd-diff ${dailyDiff.cls}`}>{dailyDiff.label}</span>
+                    </div>
+                    <h3 className="hd-task-title">{activeDaily.title}</h3>
+                    <p className="hd-task-desc">{activeDaily.statement || activeDaily.q}</p>
+                    <div className="hd-task-foot">
+                      <span className="hd-task-info">
+                        {topicName(activeDaily.topic)} · {activeDaily.type === 'mcq' ? 'MCQ' : 'Coding'} · +{activeDaily.xp || 20} XP
+                      </span>
+                      <button className="hd-btn hd-btn-primary hd-btn-sm" onClick={() => onSelectQuestion(activeDaily.id)} id="btn-solve-daily">
+                        Solve
+                      </button>
+                    </div>
+                  </article>
+                )
               )}
 
               {nextUnsolved && (

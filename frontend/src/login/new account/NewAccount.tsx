@@ -161,7 +161,13 @@ export const NewAccount: React.FC<NewAccountProps> = ({
             onClick={onBackToLogin}
             title="Return to CampusReady AI Portal"
           >
-            <span className="na-showcase-brand-mark">&lt; / &gt;</span>
+            <span className="na-showcase-brand-mark" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 28 28" fill="none">
+                <path d="M9 7L3 14L9 21" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+                <path d="M19 7L25 14L19 21" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+                <path d="M16 4L12 24" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
+              </svg>
+            </span>
             <span className="na-showcase-brand-text">
               CampusReady <span>AI</span>
             </span>

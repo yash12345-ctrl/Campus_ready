@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import './ProblemSolving.css';
-import { Question } from '../../types';
+import { Question, Progress } from '../../types';
 import { apiRequest } from '../../api/client';
 import {
   ArrowLeft,
@@ -21,7 +21,7 @@ interface ProblemSolvingProps {
   onSelectQuestion?: (qid: string) => void;
   onBack: () => void;
   onBackHome?: () => void;
-  onSolvedSuccess: (xpAwarded: number) => void;
+  onSolvedSuccess: (xpAwarded: number, updatedProgress?: Progress, dailyBonus?: number) => void;
 }
 
 const difficultyMeta = (level?: number) =>
@@ -155,6 +155,8 @@ export const ProblemSolving: React.FC<ProblemSolvingProps> = ({
         correctAnswer?: number;
         explain?: string;
         awarded: number;
+        dailyBonus?: number;
+        progress?: Progress;
       }>('/quiz', {
         method: 'POST',
         body: JSON.stringify({ activity_id: questionId, answer: selectedOption })
@@ -164,8 +166,8 @@ export const ProblemSolving: React.FC<ProblemSolvingProps> = ({
         correctAnswer: res.correctAnswer,
         explain: res.explain
       });
-      if (res.correct && res.awarded > 0) {
-        onSolvedSuccess(res.awarded);
+      if (res.correct) {
+        onSolvedSuccess(res.awarded || 0, res.progress, res.dailyBonus || 0);
       }
     } catch (err: any) {
       setError(err.message);
@@ -183,8 +185,8 @@ export const ProblemSolving: React.FC<ProblemSolvingProps> = ({
         body: JSON.stringify({ activity_id: questionId, source_code: sourceCode, lang })
       });
       setSubmitResults(res);
-      if (res.success && res.awarded > 0) {
-        onSolvedSuccess(res.awarded);
+      if (res.success) {
+        onSolvedSuccess(res.awarded || 0, res.progress, res.dailyBonus || 0);
       }
     } catch (err: any) {
       setError(err.message);
@@ -219,7 +221,7 @@ export const ProblemSolving: React.FC<ProblemSolvingProps> = ({
         title={question?.title}
         examType={question?.type === 'mcq' ? 'MCQ' : 'Coding'}
         maxViolations={3}
-        allowClipboard={question?.type === 'code'}
+        allowClipboard={false}
         onBackHome={handleBackHome}
       />
 
@@ -462,6 +464,8 @@ export const ProblemSolving: React.FC<ProblemSolvingProps> = ({
             <section className="lc-ide-pane">
               <IdeWorkspace
                 fullHeight
+                disableContextMenu={guardActive}
+                disableClipboard={guardActive}
                 sourceCode={sourceCode}
                 lang={lang}
                 samples={question.samples}

@@ -9,7 +9,6 @@ import {
   BarChart2,
   X,
   Code2,
-  Trophy,
   Terminal,
   Bot,
   FileCheck,
@@ -169,13 +168,6 @@ export const TopBar: React.FC<TopBarProps> = ({
           onClick: () => go(() => onNavigateTab('practice-topics', true))
         },
         {
-          id: 'mega-challenges',
-          title: 'Faculty Challenges',
-          desc: 'Custom problems assigned to your class',
-          icon: <Trophy size={17} strokeWidth={1.8} />,
-          onClick: () => go(() => onNavigateTab('practice-topics', true))
-        },
-        {
           id: 'mega-playground',
           title: 'Code Playground',
           desc: 'Write, compile and run code in the IDE',
@@ -263,24 +255,8 @@ export const TopBar: React.FC<TopBarProps> = ({
         onMouseEnter={cancelCloseTimer}
       >
         <header className="tb-bar">
-          {/* Left: Search Icon + Brand */}
+          {/* Left: Brand */}
           <div className="tb-left">
-            <button
-              type="button"
-              className="tb-icon-btn"
-              onClick={() => {
-                setOpenMenu(null);
-                setIsNotifOpen(false);
-                setIsAvatarOpen(false);
-                setIsSearchOpen(true);
-              }}
-              title="Search problems (⌘K)"
-              aria-label="Search problems"
-              id="btn-topbar-search"
-            >
-              <Search size={17} strokeWidth={1.9} />
-            </button>
-
             <button
               type="button"
               className="tb-brand"
@@ -357,7 +333,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             </button>
           </nav>
 
-          {/* Right: Live status / Streak & XP / Notifications / Avatar */}
+          {/* Right: Live status / Streak & XP / Search / Notifications / Avatar */}
           <div className="tb-right">
             <div className="tb-stats" title="Daily streak & XP">
               <span className="tb-stat">
@@ -370,6 +346,22 @@ export const TopBar: React.FC<TopBarProps> = ({
                 <span className="tb-stat-unit">XP</span>
               </span>
             </div>
+
+            <button
+              type="button"
+              className="tb-icon-btn"
+              onClick={() => {
+                setOpenMenu(null);
+                setIsNotifOpen(false);
+                setIsAvatarOpen(false);
+                setIsSearchOpen(true);
+              }}
+              title="Search problems (⌘K)"
+              aria-label="Search problems"
+              id="btn-topbar-search"
+            >
+              <Search size={17} strokeWidth={1.9} />
+            </button>
 
             {/* Notifications */}
             <div className="tb-popover-wrap" ref={notifRef}>

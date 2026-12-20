@@ -1,12 +1,19 @@
 'use strict';
 const crypto = require('crypto');
 const prisma = require('../../db/prisma');
-const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const { SESSION_SECRET } = require('../../config/env');
 const { validRegNo } = require('../../utils/validators');
 const { hits, limited } = require('../../middlewares/rateLimiter');
 const { sendPasswordResetEmail } = require('../../utils/mailer');
+const {
+  hashEmail,
+  hashPhone,
+  hashPassword,
+  verifyPassword,
+  hashSecretCode,
+  verifySecretCode
+} = require('../../utils/crypto');
 
 const resetStore = new Map();
 setInterval(() => {
@@ -41,7 +48,7 @@ async function login(regNo, password, clientIp) {
     throw err;
   }
 
-  if (!u || !(await bcrypt.compare(password, u.password_hash))) {
+  if (!u || !(await verifyPassword(password, u.password_hash))) {
     limited(k1, 1e9, 900000);
     limited(k2, 1e9, 900000);
     const err = new Error('Invalid credentials');
@@ -82,13 +89,13 @@ async function changePassword(userId, currentPassword, newPassword) {
   }
 
   const u = await prisma.user.findUnique({ where: { id: userId } });
-  if (!u || typeof currentPassword !== 'string' || !(await bcrypt.compare(currentPassword, u.password_hash))) {
+  if (!u || typeof currentPassword !== 'string' || !(await verifyPassword(currentPassword, u.password_hash))) {
     const err = new Error('Incorrect current password');
     err.status = 403;
     throw err;
   }
 
-  const newHash = await bcrypt.hash(newPassword, 12);
+  const newHash = await hashPassword(newPassword);
   await prisma.user.update({
     where: { id: userId },
     data: { password_hash: newHash, must_change_password: false }
@@ -104,10 +111,17 @@ async function getMe(userId) {
       id: true,
       reg_no: true,
       display_name: true,
+      email: true,
+      phone: true,
+      college: true,
+      year: true,
+      section: true,
       role: true,
       must_change_password: true,
       is_admin: true,
       class_id: true,
+      created_at: true,
+      last_login_at: true,
       class: {
         select: {
           code: true,
@@ -117,6 +131,57 @@ async function getMe(userId) {
     }
   });
   return u;
+}
+
+async function updateProfile(userId, data) {
+  const display_name = String(data?.display_name || '').trim();
+  const email = data?.email ? String(data.email).trim().toLowerCase() : null;
+  const phone = data?.phone ? String(data.phone).trim().slice(0, 30) : null;
+  const college = data?.college ? String(data.college).trim().slice(0, 140) : null;
+  const section = data?.section ? String(data.section).trim().toUpperCase().slice(0, 20) : null;
+  const rawYear = data?.year !== undefined && data?.year !== '' && data?.year !== null ? Number(data.year) : null;
+  const year = rawYear && Number.isInteger(rawYear) && rawYear >= 1 && rawYear <= 6 ? rawYear : null;
+
+  if (display_name.length < 2 || display_name.length > 80) {
+    const err = new Error('Full name must be between 2 and 80 characters.');
+    err.status = 400;
+    throw err;
+  }
+
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    const err = new Error('Please enter a valid email address.');
+    err.status = 400;
+    throw err;
+  }
+
+  if (email) {
+    const emailOwner = await prisma.user.findFirst({
+      where: {
+        email_hash: hashEmail(email),
+        NOT: { id: userId }
+      },
+      select: { id: true }
+    });
+    if (emailOwner) {
+      const err = new Error('Another account is already using this email address.');
+      err.status = 409;
+      throw err;
+    }
+  }
+
+  await prisma.user.update({
+    where: { id: userId },
+    data: {
+      display_name,
+      email,
+      phone,
+      college,
+      year,
+      section
+    }
+  });
+
+  return getMe(userId);
 }
 
 async function register(data) {
@@ -173,10 +238,11 @@ async function register(data) {
     throw err;
   }
 
-  // Check if email already taken
+  // Check if email already taken (via HMAC-SHA256 blind index)
   if (cleanEmail) {
     const existingEmail = await prisma.user.findFirst({
-      where: { email: cleanEmail }
+      where: { email_hash: hashEmail(cleanEmail) },
+      select: { id: true }
     });
     if (existingEmail) {
       const err = new Error('An account with this email address already exists.');
@@ -204,8 +270,8 @@ async function register(data) {
     if (cls) classId = cls.id;
   }
 
-  // Hash password
-  const password_hash = await bcrypt.hash(password, 10);
+  // Hash password with bcrypt (cost 12)
+  const password_hash = await hashPassword(password);
 
   // Create student user
   const newUser = await prisma.user.create({
@@ -269,17 +335,20 @@ async function requestResetCode(email, phone) {
     throw err;
   }
 
-  // Find candidate users by email
+  // Find candidate users via HMAC-SHA256 email blind index
+  const targetEmailHash = hashEmail(cleanEmail);
+  const targetPhoneHash = hashPhone(cleanPhoneDigits);
   const candidates = await prisma.user.findMany({
     where: {
-      email: {
-        equals: cleanEmail,
-        mode: 'insensitive'
-      }
+      OR: [
+        { email_hash: targetEmailHash },
+        { email: { equals: cleanEmail, mode: 'insensitive' } }
+      ]
     }
   });
 
   const matchedUser = candidates.find((u) => {
+    if (u.phone_hash && targetPhoneHash && u.phone_hash === targetPhoneHash) return true;
     if (!u.phone) return false;
     const userPhoneDigits = u.phone.replace(/\D/g, '');
     return (
@@ -300,9 +369,7 @@ async function requestResetCode(email, phone) {
 
   resetStore.set(resetToken, {
     userId: matchedUser.id,
-    email: matchedUser.email,
-    phone: matchedUser.phone,
-    code,
+    codeHash: hashSecretCode(code),
     verified: false,
     expiresAt: Date.now() + 10 * 60 * 1000 // 10 minutes
   });
@@ -327,7 +394,7 @@ async function verifyResetCode(resetToken, code) {
     throw err;
   }
 
-  if (String(code || '').trim() !== String(entry.code).trim()) {
+  if (!verifySecretCode(code, entry.codeHash)) {
     const err = new Error('Invalid 6-digit verification code. Please check your email and try again.');
     err.status = 400;
     throw err;
@@ -351,7 +418,7 @@ async function resetPassword(resetToken, newPassword) {
     throw err;
   }
 
-  const hash = await bcrypt.hash(newPassword, 10);
+  const hash = await hashPassword(newPassword);
   await prisma.user.update({
     where: { id: entry.userId },
     data: {
@@ -373,6 +440,7 @@ module.exports = {
   register,
   changePassword,
   getMe,
+  updateProfile,
   requestResetCode,
   verifyResetCode,
   resetPassword

@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import './StudentPortal.css';
-import { User, Progress, Topic, Question, Track } from '../types';
+import { User, Progress, Topic, Question, Track, DailyStatus } from '../types';
 import { apiRequest } from '../api/client';
 
 import { TopBar } from '../top-bar';
@@ -12,16 +12,23 @@ import { InterviewPrep } from './interview-prep/InterviewPrep';
 import { MockInterview } from './mock-interview/MockInterview';
 import { Playground } from './playground/Playground';
 import { Leaderboard } from './leaderboard/Leaderboard';
-import { StudentExam } from './student-exam/StudentExam';
+import { ComingSoon } from '../coming-soon';
+import { MyProgress } from './my-progress/MyProgress';
+import { MySubmissions } from './my-submissions/MySubmissions';
+import { Discuss } from './discuss/Discuss';
+import { Contribute } from './contribute/Contribute';
+import { AccountSettings } from './settings/AccountSettings';
 
 interface StudentPortalProps {
   user: User;
+  onUserUpdated?: (user: User) => void;
   onLogout: () => void;
   onNavigateGlobal: (view: string, arg?: any) => void;
 }
 
 export const StudentPortal: React.FC<StudentPortalProps> = ({
   user,
+  onUserUpdated,
   onLogout,
   onNavigateGlobal
 }) => {
@@ -37,16 +44,24 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
   const [tracks, setTracks] = useState<Track[]>([]);
   const [questions, setQuestions] = useState<Question[]>([]);
   const [dailyId, setDailyId] = useState<string>('');
+  const [dailyStatus, setDailyStatus] = useState<DailyStatus | null>(null);
   const [selectedTopicId, setSelectedTopicId] = useState<string | null>(null);
   const [activeQuestionId, setActiveQuestionId] = useState<string | null>(null);
 
   const refreshBank = useCallback(async () => {
     try {
-      const bankRes = await apiRequest<{ tracks: Track[]; topics: Topic[]; items: Question[]; daily: string }>('/bank');
+      const bankRes = await apiRequest<{
+        tracks: Track[];
+        topics: Topic[];
+        items: Question[];
+        daily: string;
+        dailyStatus?: DailyStatus;
+      }>('/bank');
       if (bankRes?.tracks) setTracks(bankRes.tracks);
       if (bankRes?.topics) setTopics(bankRes.topics);
       if (bankRes?.items) setQuestions(bankRes.items);
       if (bankRes?.daily) setDailyId(bankRes.daily);
+      if (bankRes?.dailyStatus) setDailyStatus(bankRes.dailyStatus);
     } catch (err) {
       console.error('Failed to refresh question bank:', err);
     }
@@ -108,12 +123,33 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
     setActiveTab('practice-topics');
   };
 
-  const handleSolvedSuccess = (awarded: number) => {
-    setProgress((prev) => ({
-      ...prev,
-      xp: prev.xp + awarded,
-      completed: activeQuestionId ? [...prev.completed, activeQuestionId] : prev.completed
-    }));
+  const handleSolvedSuccess = (awarded: number, updatedProgress?: Progress, dailyBonus?: number) => {
+    if (updatedProgress) {
+      setProgress(updatedProgress);
+    } else {
+      setProgress((prev) => ({
+        ...prev,
+        xp: prev.xp + awarded,
+        completed: activeQuestionId && !prev.completed.includes(activeQuestionId)
+          ? [...prev.completed, activeQuestionId]
+          : prev.completed
+      }));
+    }
+
+    if (dailyBonus && dailyBonus > 0) {
+      setDailyStatus((prev) =>
+        prev
+          ? {
+              ...prev,
+              completedToday: true,
+              streak: updatedProgress?.streak ?? prev.streak + 1,
+              weekHistory: prev.weekHistory.map((d) =>
+                d.isToday ? { ...d, completed: true } : d
+              )
+            }
+          : prev
+      );
+    }
   };
 
   const handleNavigateTab = (tab: string, resetTopic = false) => {
@@ -124,7 +160,8 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
     }
   };
 
-  const isExamFocusMode = activeTab === 'problem-solving' || activeTab === 'mock-interview';
+  const isExamFocusMode =
+    activeTab === 'problem-solving' || activeTab === 'mock-interview' || activeTab === 'playground';
 
   return (
     <div className="student-portal-wrapper">
@@ -158,7 +195,11 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
           />
         )}
 
-        <main className={`student-portal-main ${activeTab === 'problem-solving' ? 'solver-fullscreen' : ''}`}>
+        <main
+          className={`student-portal-main ${
+            activeTab === 'problem-solving' || activeTab === 'playground' ? 'solver-fullscreen' : ''
+          }`}
+        >
           {activeTab === 'home' && (
             <HomeDashboard
               user={user}
@@ -167,6 +208,7 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
               questions={questions}
               tracks={tracks}
               dailyQuestion={questions.find((q) => q.id === dailyId)}
+              dailyStatus={dailyStatus}
               onSelectTopic={handleSelectTopic}
               onSelectQuestion={handleSelectQuestion}
               onNavigate={(tab) => {
@@ -204,6 +246,8 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
           {activeTab === 'interview-prep' && (
             <InterviewPrep
               questions={questions}
+              progress={progress}
+              topics={topics}
               onStartMock={() => setActiveTab('mock-interview')}
               onSelectQuestion={handleSelectQuestion}
             />
@@ -217,12 +261,54 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
             />
           )}
 
-          {activeTab === 'playground' && <Playground />}
+          {activeTab === 'playground' && <Playground onBack={() => handleNavigateTab('home')} />}
+
+          {activeTab === 'progress' && (
+            <MyProgress
+              user={user}
+              progress={progress}
+              topics={topics}
+              questions={questions}
+              onProgressUpdated={setProgress}
+              onSelectTopic={handleSelectTopic}
+              onSelectQuestion={handleSelectQuestion}
+              onNavigateTab={(tab) => handleNavigateTab(tab)}
+              onOpenMaze={() => onNavigateGlobal('maze')}
+            />
+          )}
+
+          {activeTab === 'submissions' && (
+            <MySubmissions
+              progress={progress}
+              questions={questions}
+              topics={topics}
+              onSelectQuestion={handleSelectQuestion}
+              onOpenMaze={() => onNavigateGlobal('maze')}
+              onOpenPlayground={() => handleNavigateTab('playground')}
+              onNavigateTab={(tab) => handleNavigateTab(tab)}
+            />
+          )}
+
+          {activeTab === 'discuss' && (
+            <Discuss topics={topics} onSelectTopic={handleSelectTopic} />
+          )}
+
+          {activeTab === 'contribute' && <Contribute topics={topics} />}
+
+          {activeTab === 'settings' && (
+            <AccountSettings user={user} onUserUpdated={onUserUpdated} onLogout={onLogout} />
+          )}
 
           {activeTab === 'leaderboard' && <Leaderboard currentRegNo={user.reg_no} />}
 
           {activeTab === 'student-exam' && (
-            <StudentExam onEnterExam={(examId) => onNavigateGlobal('exam', examId)} />
+            <ComingSoon
+              title="Proctored Exams"
+              subtitle="Official timed campus assessments and proctored examinations for your section are currently being prepared and will open soon."
+              primaryLabel="Explore practice problems"
+              onPrimaryAction={() => handleNavigateTab('practice-topics', true)}
+              onBack={() => handleNavigateTab('home')}
+            />
           )}
         </main>
       </div>

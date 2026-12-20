@@ -10,5 +10,6 @@ router.post('/forgot-password/request', authController.forgotPasswordRequest);
 router.post('/forgot-password/verify', authController.forgotPasswordVerify);
 router.post('/forgot-password/reset', authController.forgotPasswordReset);
 router.post('/change-password', auth, authController.changePassword);
+router.patch('/profile', auth, authController.updateProfile);
 
 module.exports = router;

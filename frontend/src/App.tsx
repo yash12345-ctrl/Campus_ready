@@ -98,6 +98,7 @@ export const App: React.FC = () => {
   return (
     <StudentPortal
       user={user}
+      onUserUpdated={setUser}
       onLogout={handleLogout}
       onNavigateGlobal={handleNavigateGlobal}
     />

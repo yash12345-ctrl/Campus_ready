@@ -2,9 +2,22 @@
 const prisma = require('../../db/prisma');
 const { cached } = require('../../db/cache');
 const { xpFor } = require('../../config/constants');
+const { APP_TIMEZONE } = require('../../config/env');
 const { today } = require('../../utils/validators');
 const crypto = require('crypto');
 const compiler = require('../compiler/compiler.service');
+
+const DAILY_BONUS_XP = 15;
+
+function dateInTz(offsetDays = 0) {
+  const d = new Date(Date.now() + offsetDays * 86400000);
+  return d.toLocaleDateString('en-CA', { timeZone: APP_TIMEZONE });
+}
+
+function shortWeekday(dateStr) {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d, 12)).toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' });
+}
 
 function formatQuestion(q) {
   const isMcq = q.type === 'mcq';
@@ -96,16 +109,113 @@ async function findItemFor(user, id) {
   return it && (user.role === 'faculty' || visibleTo(it, user.cls)) ? it : null;
 }
 
-async function dailyId() {
-  const items = await prisma.question.findMany({
-    where: { active: true, class_id: null, OR: [{ type: 'code' }, { interview: true }] },
-    select: { slug: true },
-    orderBy: { slug: 'asc' }
-  });
-  if (!items.length) return '';
-  const pool = items.map((i) => i.slug);
-  const h = crypto.createHash('sha256').update('cquest:' + today()).digest().readUInt32BE(0);
-  return pool[h % pool.length];
+async function dailyId(userId = null, cls = null) {
+  const info = await getDailyChallengeForUser(userId, cls);
+  return info.questionId || '';
+}
+
+async function getDailyChallengeForUser(userId, cls = null) {
+  const todayStr = today(APP_TIMEZONE);
+  const yesterdayStr = dateInTz(-1);
+
+  const where =
+    cls === null || cls === undefined || cls === ''
+      ? { active: true, class_id: null }
+      : { active: true, OR: [{ class_id: null }, { class_id: Number(cls) }] };
+
+  const [allItems, progress, recentAssigned] = await Promise.all([
+    prisma.question.findMany({
+      where,
+      select: { slug: true },
+      orderBy: { slug: 'asc' }
+    }),
+    userId
+      ? prisma.progress.findUnique({
+          where: { user_id: userId },
+          select: { completed: true, streak: true, best_streak: true, last_active_date: true }
+        })
+      : Promise.resolve(null),
+    userId
+      ? prisma.event.findMany({
+          where: { user_id: userId, type: 'daily-assigned' },
+          orderBy: { created_at: 'desc' },
+          take: 20,
+          select: { activity_id: true, metadata: true }
+        })
+      : Promise.resolve([])
+  ]);
+
+  const activeSet = new Set(allItems.map((i) => i.slug));
+  const completedList = progress?.completed || [];
+  const completedSet = new Set(completedList);
+
+  // 1. Reuse today's already-locked assignment if still active
+  let chosenSlug = '';
+  const lockedToday = recentAssigned.find(
+    (ev) => ev.metadata && typeof ev.metadata === 'object' && ev.metadata.date === todayStr && ev.activity_id && activeSet.has(ev.activity_id)
+  );
+  if (lockedToday) {
+    chosenSlug = lockedToday.activity_id;
+  } else if (allItems.length > 0) {
+    // 2. Build personalized candidate pool: prefer unsolved & not assigned in last 14 days
+    const recentSlugs = new Set(recentAssigned.slice(0, 14).map((ev) => ev.activity_id).filter(Boolean));
+    const tier1 = allItems.filter((i) => !completedSet.has(i.slug) && !recentSlugs.has(i.slug));
+    const tier2 = allItems.filter((i) => !recentSlugs.has(i.slug));
+    const pool = tier1.length > 0 ? tier1 : tier2.length > 0 ? tier2 : allItems;
+
+    // 3. Deterministic per-(user, date) pseudo-random pick via SHA-256
+    const seed = `campusready:daily:${userId || 'global'}:${todayStr}`;
+    const hash = crypto.createHash('sha256').update(seed).digest().readUInt32BE(0);
+    chosenSlug = pool[hash % pool.length].slug;
+
+    if (userId && chosenSlug) {
+      await prisma.event
+        .create({
+          data: {
+            user_id: userId,
+            type: 'daily-assigned',
+            activity_id: chosenSlug,
+            metadata: { date: todayStr }
+          }
+        })
+        .catch(() => {});
+    }
+  }
+
+  const dailyTagToday = `daily-${todayStr}`;
+  const dailyTagYesterday = `daily-${yesterdayStr}`;
+  const completedToday = completedSet.has(dailyTagToday);
+
+  // Compute effective streak: active if completed today or yesterday (or last_active_date is today/yesterday)
+  let effectiveStreak = progress?.streak || 0;
+  if (!completedToday && !completedSet.has(dailyTagYesterday) && progress?.last_active_date) {
+    const lastStr = new Date(progress.last_active_date).toISOString().slice(0, 10);
+    if (lastStr !== todayStr && lastStr !== yesterdayStr) {
+      effectiveStreak = 0;
+    }
+  }
+
+  // Build 7-day rolling streak strip
+  const weekHistory = [];
+  for (let i = 6; i >= 0; i--) {
+    const dStr = dateInTz(-i);
+    weekHistory.push({
+      date: dStr,
+      label: shortWeekday(dStr).slice(0, 2),
+      completed: completedSet.has(`daily-${dStr}`),
+      isToday: i === 0
+    });
+  }
+
+  return {
+    date: todayStr,
+    questionId: chosenSlug,
+    completedToday,
+    bonusXp: DAILY_BONUS_XP,
+    streak: effectiveStreak,
+    bestStreak: progress?.best_streak || 0,
+    weekHistory
+  };
 }
 
 function publicItem(it) {
@@ -114,8 +224,9 @@ function publicItem(it) {
 }
 
 async function touch(userId, activity, points, success) {
-  const todayDate = new Date();
-  todayDate.setHours(0, 0, 0, 0);
+  const todayStr = today(APP_TIMEZONE);
+  const yesterdayStr = dateInTz(-1);
+  const todayDate = new Date(`${todayStr}T00:00:00.000Z`);
 
   let p = await prisma.progress.findUnique({ where: { user_id: userId } });
   if (!p) {
@@ -125,26 +236,43 @@ async function touch(userId, activity, points, success) {
   }
 
   let awarded = 0;
-  let streak = p.streak;
-  let bestStreak = p.best_streak;
-  const completed = new Set(p.completed);
+  let dailyBonus = 0;
+  let streak = p.streak || 0;
+  let bestStreak = p.best_streak || 0;
+  let lastActiveDate = p.last_active_date;
+  const completed = new Set(p.completed || []);
 
   if (success && !completed.has(activity)) {
     completed.add(activity);
     awarded += points;
   }
 
-  // Streak logic
-  const lastActive = p.last_active_date ? new Date(p.last_active_date) : null;
-  if (lastActive) lastActive.setHours(0, 0, 0, 0);
+  // Check if this submission solved today's assigned daily streak challenge
+  if (success) {
+    const dailyInfo = await getDailyChallengeForUser(userId);
+    const dailyTagToday = `daily-${todayStr}`;
+    const dailyTagYesterday = `daily-${yesterdayStr}`;
 
-  const diffDays = lastActive ? Math.round((todayDate.getTime() - lastActive.getTime()) / (1000 * 60 * 60 * 24)) : null;
-  if (diffDays === null || diffDays > 1) {
-    streak = 1;
-  } else if (diffDays === 1) {
-    streak += 1;
+    if (dailyInfo.questionId && activity === dailyInfo.questionId && !completed.has(dailyTagToday)) {
+      completed.add(dailyTagToday);
+      dailyBonus = DAILY_BONUS_XP;
+      awarded += dailyBonus;
+
+      const lastStr = p.last_active_date ? new Date(p.last_active_date).toISOString().slice(0, 10) : null;
+      const continuedFromYesterday = completed.has(dailyTagYesterday) || lastStr === yesterdayStr;
+
+      if (continuedFromYesterday) {
+        streak = Math.max(1, streak + 1);
+      } else if (lastStr === todayStr && streak > 0) {
+        streak = Math.max(1, streak);
+      } else {
+        streak = 1;
+      }
+
+      if (streak > bestStreak) bestStreak = streak;
+      lastActiveDate = todayDate;
+    }
   }
-  if (streak > bestStreak) bestStreak = streak;
 
   const updated = await prisma.progress.update({
     where: { user_id: userId },
@@ -154,28 +282,10 @@ async function touch(userId, activity, points, success) {
       attempts: { increment: 1 },
       streak,
       best_streak: bestStreak,
-      last_active_date: todayDate,
+      last_active_date: lastActiveDate,
       last_seen: new Date()
     }
   });
-
-  let dailyBonus = 0;
-  const currentDaily = await dailyId();
-  if (success && activity === currentDaily) {
-    const dailyTag = 'daily-' + today();
-    if (!completed.has(dailyTag)) {
-      completed.add(dailyTag);
-      dailyBonus = 10;
-      await prisma.progress.update({
-        where: { user_id: userId },
-        data: {
-          xp: { increment: 10 },
-          completed: Array.from(completed)
-        }
-      });
-      awarded += 10;
-    }
-  }
 
   return { awarded, dailyBonus, progress: updated };
 }
@@ -206,6 +316,7 @@ module.exports = {
   itemsForClass,
   findItemFor,
   dailyId,
+  getDailyChallengeForUser,
   publicItem,
   touch,
   record,

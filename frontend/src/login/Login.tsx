@@ -2,7 +2,6 @@ import React, { useRef, useState } from 'react';
 import './Login.css';
 import { apiRequest, setToken } from '../api/client';
 import { User } from '../types';
-import heroLaptop from '../assets/hero-laptop.jpg';
 import { NewAccount } from './new account/NewAccount';
 import { ForgotPasswordModal } from './forget password/ForgotPasswordModal';
 import {
@@ -18,8 +17,6 @@ import {
   Info,
   Loader2,
   ShieldCheck,
-  CheckCircle2,
-  Flame,
   Terminal,
   Shield,
   Gamepad2,
@@ -299,33 +296,6 @@ export const Login: React.FC<LoginProps> = ({ onLoginSuccess }) => {
                   </li>
                 ))}
               </ul>
-
-              <div className="cr-showcase cr-anim" style={{ animationDelay: '300ms' }}>
-                <div className="cr-showcase-stage">
-                  <div className="cr-showcase-glow" aria-hidden="true" />
-                  <img src={heroLaptop} alt="Campus Ready Coding Platform Preview" className="cr-showcase-img" />
-                </div>
-
-                <div className="cr-float-chip cr-chip-tests" aria-hidden="true">
-                  <span className="cr-chip-icon ok">
-                    <CheckCircle2 size={15} strokeWidth={2.4} />
-                  </span>
-                  <span className="cr-chip-text">
-                    <strong>All tests passed</strong>
-                    <small>8 / 8 test cases · 42 ms</small>
-                  </span>
-                </div>
-
-                <div className="cr-float-chip cr-chip-streak" aria-hidden="true">
-                  <span className="cr-chip-icon fire">
-                    <Flame size={15} strokeWidth={2.4} />
-                  </span>
-                  <span className="cr-chip-text">
-                    <strong>7-day streak</strong>
-                    <small>+120 XP earned</small>
-                  </span>
-                </div>
-              </div>
             </div>
 
             <div className="cr-stats-strip cr-anim" style={{ animationDelay: '400ms' }}>
@@ -654,28 +624,6 @@ export const Login: React.FC<LoginProps> = ({ onLoginSuccess }) => {
                 <span className="log-text">STUDENT001 passed 14/14 automated test cases</span>
               </div>
             </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Section 5: Faculty & Academic Ready CTA */}
-      <section id="faculty" className="cr-landing-section cr-cta-section">
-        <div className="cr-cta-box">
-          <div className="cr-cta-text">
-            <h2>Empower Your Institution with CampusReady AI</h2>
-            <p>
-              Deliver higher campus placement ratios, automated lab assessments, and real-time student mastery analytics.
-            </p>
-          </div>
-          <div className="cr-cta-buttons">
-            <button
-              type="button"
-              className="cr-cta-primary-btn"
-              onClick={() => scrollToLogin()}
-            >
-              <span>Sign In to Portal</span>
-              <ArrowRight size={16} />
-            </button>
           </div>
         </div>
       </section>

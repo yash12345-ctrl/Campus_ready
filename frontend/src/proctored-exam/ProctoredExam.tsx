@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import './ProctoredExam.css';
 import { apiRequest } from '../api/client';
+import { exitFullscreenSafe, lockExamKeys } from '../pop-up';
 import { ShieldCheck, Timer, Camera, AlertTriangle, ArrowRight, Lock, CheckCircle } from 'lucide-react';
 
 interface ProctoredExamProps {
@@ -48,7 +49,8 @@ export const ProctoredExam: React.FC<ProctoredExamProps> = ({ examId, onExit }) 
 
       // Request fullscreen if required
       if (res.config?.requireFullscreen) {
-        document.documentElement.requestFullscreen?.().catch(() => {});
+        await document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).catch(() => {});
+        await lockExamKeys();
       }
     } catch (err: any) {
       setError(err.message);
@@ -77,6 +79,10 @@ export const ProctoredExam: React.FC<ProctoredExamProps> = ({ examId, onExit }) 
       }
     };
 
+    if (document.fullscreenElement) {
+      void lockExamKeys();
+    }
+
     const handleFullscreenChange = () => {
       if (!document.fullscreenElement) {
         setFlagsCount((prev) => prev + 1);
@@ -85,11 +91,101 @@ export const ProctoredExam: React.FC<ProctoredExamProps> = ({ examId, onExit }) 
           method: 'POST',
           body: JSON.stringify({ sid: sessionId, flags: [{ type: 'fullscreen-exit', weight: 3 }] })
         }).catch(() => {});
+      } else {
+        void lockExamKeys();
+      }
+    };
+
+    const blockContextMenu = (e: MouseEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      e.stopImmediatePropagation();
+      return false;
+    };
+
+    const blockRightClick = (e: MouseEvent) => {
+      if (e.button === 2 || e.which === 3 || e.button === 1 || e.which === 2) {
+        e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation();
+      }
+    };
+
+    const blockClipboard = (e: ClipboardEvent) => {
+      if (e.type === 'copy' || e.type === 'cut') {
+        try {
+          e.clipboardData?.setData('text/plain', '');
+        } catch {
+          // Ignore
+        }
+      }
+      e.preventDefault();
+      e.stopPropagation();
+      e.stopImmediatePropagation();
+    };
+
+    const blockBeforeInput = (e: InputEvent) => {
+      if (
+        ['insertFromPaste', 'insertFromPasteAsQuotation', 'insertFromDrop', 'insertFromYank', 'deleteByCut'].includes(
+          e.inputType
+        )
+      ) {
+        e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation();
+      }
+    };
+
+    const blockDragDrop = (e: DragEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      e.stopImmediatePropagation();
+    };
+
+    const blockRestrictedKeys = (e: KeyboardEvent) => {
+      const key = e.key.toLowerCase();
+      const ctrlOrMeta = e.ctrlKey || e.metaKey;
+      const isClipboardKey =
+        (ctrlOrMeta && ['c', 'v', 'x'].includes(key)) ||
+        (e.shiftKey && (e.key === 'Insert' || e.key === 'Delete')) ||
+        (ctrlOrMeta && e.key === 'Insert');
+
+      if (
+        e.key === 'Escape' ||
+        e.code === 'Escape' ||
+        e.keyCode === 27 ||
+        e.key === 'F11' ||
+        e.key === 'ContextMenu' ||
+        (e.shiftKey && e.key === 'F10') ||
+        isClipboardKey
+      ) {
+        e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation();
       }
     };
 
     document.addEventListener('visibilitychange', handleVisibility);
     document.addEventListener('fullscreenchange', handleFullscreenChange);
+    window.addEventListener('contextmenu', blockContextMenu, true);
+    document.addEventListener('contextmenu', blockContextMenu, true);
+    window.addEventListener('mousedown', blockRightClick, true);
+    window.addEventListener('mouseup', blockRightClick, true);
+    window.addEventListener('auxclick', blockRightClick, true);
+    window.addEventListener('copy', blockClipboard, true);
+    window.addEventListener('cut', blockClipboard, true);
+    window.addEventListener('paste', blockClipboard, true);
+    document.addEventListener('copy', blockClipboard, true);
+    document.addEventListener('cut', blockClipboard, true);
+    document.addEventListener('paste', blockClipboard, true);
+    window.addEventListener('beforeinput', blockBeforeInput as EventListener, true);
+    window.addEventListener('dragstart', blockDragDrop, true);
+    window.addEventListener('drop', blockDragDrop, true);
+    window.addEventListener('dragover', blockDragDrop, true);
+    window.addEventListener('keydown', blockRestrictedKeys, true);
+    document.addEventListener('keydown', blockRestrictedKeys, true);
+    window.addEventListener('keyup', blockRestrictedKeys, true);
+    document.addEventListener('keyup', blockRestrictedKeys, true);
 
     const timer = setInterval(() => {
       setTimeLeft((prev) => {
@@ -107,6 +203,25 @@ export const ProctoredExam: React.FC<ProctoredExamProps> = ({ examId, onExit }) 
       clearInterval(timer);
       document.removeEventListener('visibilitychange', handleVisibility);
       document.removeEventListener('fullscreenchange', handleFullscreenChange);
+      window.removeEventListener('contextmenu', blockContextMenu, true);
+      document.removeEventListener('contextmenu', blockContextMenu, true);
+      window.removeEventListener('mousedown', blockRightClick, true);
+      window.removeEventListener('mouseup', blockRightClick, true);
+      window.removeEventListener('auxclick', blockRightClick, true);
+      window.removeEventListener('copy', blockClipboard, true);
+      window.removeEventListener('cut', blockClipboard, true);
+      window.removeEventListener('paste', blockClipboard, true);
+      document.removeEventListener('copy', blockClipboard, true);
+      document.removeEventListener('cut', blockClipboard, true);
+      document.removeEventListener('paste', blockClipboard, true);
+      window.removeEventListener('beforeinput', blockBeforeInput as EventListener, true);
+      window.removeEventListener('dragstart', blockDragDrop, true);
+      window.removeEventListener('drop', blockDragDrop, true);
+      window.removeEventListener('dragover', blockDragDrop, true);
+      window.removeEventListener('keydown', blockRestrictedKeys, true);
+      document.removeEventListener('keydown', blockRestrictedKeys, true);
+      window.removeEventListener('keyup', blockRestrictedKeys, true);
+      document.removeEventListener('keyup', blockRestrictedKeys, true);
     };
   }, [inGate, isSubmitted, sessionId, examId]);
 
@@ -129,6 +244,7 @@ export const ProctoredExam: React.FC<ProctoredExamProps> = ({ examId, onExit }) 
   const handleSubmitExam = async () => {
     try {
       const res = await apiRequest(`/exams/${examId}/submit`, { method: 'POST' });
+      await exitFullscreenSafe();
       setIsSubmitted(true);
       setFinalScore(res.score);
     } catch (err: any) {
@@ -233,8 +349,9 @@ export const ProctoredExam: React.FC<ProctoredExamProps> = ({ examId, onExit }) 
             </p>
             <button
               className="btn btn-brand"
-              onClick={() => {
-                document.documentElement.requestFullscreen?.().catch(() => {});
+              onClick={async () => {
+                await document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).catch(() => {});
+                await lockExamKeys();
                 setIsLocked(false);
               }}
             >

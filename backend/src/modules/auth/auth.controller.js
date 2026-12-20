@@ -42,6 +42,15 @@ async function getMe(req, res) {
   }
 }
 
+async function updateProfile(req, res) {
+  try {
+    const updated = await authService.updateProfile(req.user.id, req.body || {});
+    res.json(updated);
+  } catch (err) {
+    res.status(err.status || 500).json({ error: err.message });
+  }
+}
+
 async function forgotPasswordRequest(req, res) {
   try {
     const { email, phone } = req.body || {};
@@ -77,6 +86,7 @@ module.exports = {
   register,
   changePassword,
   getMe,
+  updateProfile,
   forgotPasswordRequest,
   forgotPasswordVerify,
   forgotPasswordReset

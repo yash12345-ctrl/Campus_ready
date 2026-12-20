@@ -2,10 +2,17 @@ export interface User {
   id?: string;
   reg_no: string;
   display_name: string;
+  email?: string | null;
+  phone?: string | null;
+  college?: string | null;
+  year?: number | null;
+  section?: string | null;
   role: 'student' | 'faculty';
   must_change_password?: boolean;
   is_admin?: boolean;
   class_id?: number | null;
+  created_at?: string;
+  last_login_at?: string | null;
   class?: { code: string; name: string } | null;
 }
 
@@ -16,6 +23,23 @@ export interface Progress {
   streak: number;
   best_streak: number;
   last_active_date?: string;
+}
+
+export interface DailyWeekDay {
+  date: string;
+  label: string;
+  completed: boolean;
+  isToday: boolean;
+}
+
+export interface DailyStatus {
+  date: string;
+  questionId: string;
+  completedToday: boolean;
+  bonusXp: number;
+  streak: number;
+  bestStreak: number;
+  weekHistory: DailyWeekDay[];
 }
 
 export interface Question {

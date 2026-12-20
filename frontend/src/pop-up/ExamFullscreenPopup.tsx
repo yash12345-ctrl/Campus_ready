@@ -64,6 +64,19 @@ const REASON_COPY: Record<ViolationReason, string> = {
   shortcut: 'A restricted shortcut or screenshot key was pressed.'
 };
 
+export const lockExamKeys = async (): Promise<void> => {
+  try {
+    const nav = navigator as Navigator & {
+      keyboard?: { lock?: (keys?: string[]) => Promise<void> };
+    };
+    if (nav.keyboard?.lock) {
+      await nav.keyboard.lock(['Escape']);
+    }
+  } catch {
+    // Ignore unsupported browsers or non-secure contexts
+  }
+};
+
 export const exitFullscreenSafe = async (): Promise<void> => {
   try {
     const nav = navigator as Navigator & { keyboard?: { unlock?: () => void } };
@@ -179,6 +192,10 @@ export const ExamFullscreenPopup: React.FC<ExamFullscreenPopupProps> = ({
   useEffect(() => {
     if (!active) return;
 
+    if (document.fullscreenElement) {
+      void lockExamKeys();
+    }
+
     const onFullscreenChange = () => {
       if (terminatedRef.current) return;
       if (!document.fullscreenElement) {
@@ -187,6 +204,7 @@ export const ExamFullscreenPopup: React.FC<ExamFullscreenPopupProps> = ({
         hasEnteredRef.current = true;
         setFsError(null);
         setMode('hidden');
+        void lockExamKeys();
       }
     };
 
@@ -218,23 +236,77 @@ export const ExamFullscreenPopup: React.FC<ExamFullscreenPopupProps> = ({
 
     const onContextMenu = (e: MouseEvent) => {
       e.preventDefault();
+      e.stopPropagation();
+      e.stopImmediatePropagation();
+      return false;
+    };
+
+    const onRightClickPointer = (e: MouseEvent) => {
+      // Block right-click (button 2) and middle-click paste on Linux (button 1)
+      if (e.button === 2 || e.which === 3 || (!allowClipboard && (e.button === 1 || e.which === 2))) {
+        e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation();
+      }
     };
 
     const onClipboard = (e: ClipboardEvent) => {
       if (!allowClipboard) {
+        if (e.type === 'copy' || e.type === 'cut') {
+          try {
+            e.clipboardData?.setData('text/plain', '');
+          } catch {
+            // Ignore
+          }
+        }
         e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation();
       }
     };
 
-    const onDragStart = (e: DragEvent) => {
+    const onBeforeInput = (e: InputEvent) => {
+      if (!allowClipboard) {
+        const blockedTypes = [
+          'insertFromPaste',
+          'insertFromPasteAsQuotation',
+          'insertFromDrop',
+          'insertFromYank',
+          'deleteByCut'
+        ];
+        if (blockedTypes.includes(e.inputType)) {
+          e.preventDefault();
+          e.stopPropagation();
+          e.stopImmediatePropagation();
+        }
+      }
+    };
+
+    const onDragDrop = (e: DragEvent) => {
       if (!allowClipboard) {
         e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation();
       }
     };
 
     const onKeyDown = (e: KeyboardEvent) => {
       const key = e.key.toLowerCase();
       const ctrlOrMeta = e.ctrlKey || e.metaKey;
+
+      // Block Escape and ContextMenu keys completely so users cannot exit via Esc or open menu
+      if (
+        e.key === 'Escape' ||
+        e.code === 'Escape' ||
+        e.keyCode === 27 ||
+        e.key === 'ContextMenu' ||
+        (e.shiftKey && e.key === 'F10')
+      ) {
+        e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation();
+        return;
+      }
 
       // PrintScreen detection
       if (e.key === 'PrintScreen') {
@@ -252,14 +324,33 @@ export const ExamFullscreenPopup: React.FC<ExamFullscreenPopupProps> = ({
       const isNavigationOrShell =
         ctrlOrMeta && ['u', 'p', 's', 'r', 't', 'n', 'w', 'l'].includes(key);
       const isAltNav = e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight');
-      const isBlockedClipboard = !allowClipboard && ctrlOrMeta && ['c', 'v', 'x', 'a'].includes(key);
+      const isBlockedClipboard =
+        !allowClipboard &&
+        ((ctrlOrMeta && ['c', 'v', 'x'].includes(key)) ||
+          (e.shiftKey && (e.key === 'Insert' || e.key === 'Delete')) ||
+          (ctrlOrMeta && e.key === 'Insert'));
 
       if (isDevTools || isNavigationOrShell || isAltNav || isBlockedClipboard || isFunctionKey) {
         e.preventDefault();
         e.stopPropagation();
+        e.stopImmediatePropagation();
         if (isDevTools) {
           triggerViolation('devtools');
         }
+      }
+    };
+
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (
+        e.key === 'Escape' ||
+        e.code === 'Escape' ||
+        e.keyCode === 27 ||
+        e.key === 'F11' ||
+        e.key === 'ContextMenu'
+      ) {
+        e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation();
       }
     };
 
@@ -274,12 +365,25 @@ export const ExamFullscreenPopup: React.FC<ExamFullscreenPopupProps> = ({
     document.addEventListener('visibilitychange', onVisibilityChange);
     window.addEventListener('blur', onWindowBlur);
     window.addEventListener('resize', onResize);
-    document.addEventListener('contextmenu', onContextMenu);
-    document.addEventListener('copy', onClipboard);
-    document.addEventListener('cut', onClipboard);
-    document.addEventListener('paste', onClipboard);
-    document.addEventListener('dragstart', onDragStart);
+    window.addEventListener('contextmenu', onContextMenu, true);
+    document.addEventListener('contextmenu', onContextMenu, true);
+    window.addEventListener('mousedown', onRightClickPointer, true);
+    window.addEventListener('mouseup', onRightClickPointer, true);
+    window.addEventListener('auxclick', onRightClickPointer, true);
+    window.addEventListener('copy', onClipboard, true);
+    window.addEventListener('cut', onClipboard, true);
+    window.addEventListener('paste', onClipboard, true);
+    document.addEventListener('copy', onClipboard, true);
+    document.addEventListener('cut', onClipboard, true);
+    document.addEventListener('paste', onClipboard, true);
+    window.addEventListener('beforeinput', onBeforeInput as EventListener, true);
+    window.addEventListener('dragstart', onDragDrop, true);
+    window.addEventListener('drop', onDragDrop, true);
+    window.addEventListener('dragover', onDragDrop, true);
     window.addEventListener('keydown', onKeyDown, true);
+    document.addEventListener('keydown', onKeyDown, true);
+    window.addEventListener('keyup', onKeyUp, true);
+    document.addEventListener('keyup', onKeyUp, true);
     window.addEventListener('beforeunload', onBeforeUnload);
 
     return () => {
@@ -287,12 +391,25 @@ export const ExamFullscreenPopup: React.FC<ExamFullscreenPopupProps> = ({
       document.removeEventListener('visibilitychange', onVisibilityChange);
       window.removeEventListener('blur', onWindowBlur);
       window.removeEventListener('resize', onResize);
-      document.removeEventListener('contextmenu', onContextMenu);
-      document.removeEventListener('copy', onClipboard);
-      document.removeEventListener('cut', onClipboard);
-      document.removeEventListener('paste', onClipboard);
-      document.removeEventListener('dragstart', onDragStart);
+      window.removeEventListener('contextmenu', onContextMenu, true);
+      document.removeEventListener('contextmenu', onContextMenu, true);
+      window.removeEventListener('mousedown', onRightClickPointer, true);
+      window.removeEventListener('mouseup', onRightClickPointer, true);
+      window.removeEventListener('auxclick', onRightClickPointer, true);
+      window.removeEventListener('copy', onClipboard, true);
+      window.removeEventListener('cut', onClipboard, true);
+      window.removeEventListener('paste', onClipboard, true);
+      document.removeEventListener('copy', onClipboard, true);
+      document.removeEventListener('cut', onClipboard, true);
+      document.removeEventListener('paste', onClipboard, true);
+      window.removeEventListener('beforeinput', onBeforeInput as EventListener, true);
+      window.removeEventListener('dragstart', onDragDrop, true);
+      window.removeEventListener('drop', onDragDrop, true);
+      window.removeEventListener('dragover', onDragDrop, true);
       window.removeEventListener('keydown', onKeyDown, true);
+      document.removeEventListener('keydown', onKeyDown, true);
+      window.removeEventListener('keyup', onKeyUp, true);
+      document.removeEventListener('keyup', onKeyUp, true);
       window.removeEventListener('beforeunload', onBeforeUnload);
     };
   }, [active, allowClipboard, triggerViolation]);
@@ -311,15 +428,8 @@ export const ExamFullscreenPopup: React.FC<ExamFullscreenPopupProps> = ({
       if (!document.fullscreenElement) {
         await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
       }
-      // Request full Keyboard Lock in Chromium-based browsers (locks Esc, F11, etc.)
-      try {
-        const nav = navigator as Navigator & {
-          keyboard?: { lock?: (keys?: string[]) => Promise<void> };
-        };
-        await nav.keyboard?.lock?.();
-      } catch {
-        // Firefox/Safari do not support Keyboard Lock API
-      }
+      // Lock Escape & F11 in Chromium-based browsers so single-press Esc cannot exit fullscreen
+      await lockExamKeys();
       hasEnteredRef.current = true;
       setMode('hidden');
     } catch {
