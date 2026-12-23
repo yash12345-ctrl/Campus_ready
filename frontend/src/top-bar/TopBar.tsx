@@ -5,7 +5,6 @@ import {
   Flame,
   LogOut,
   Search,
-  Bell,
   BarChart2,
   X,
   Code2,
@@ -63,11 +62,9 @@ export const TopBar: React.FC<TopBarProps> = ({
   const [openMenu, setOpenMenu] = useState<MenuKey | null>(null);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
-  const [isNotifOpen, setIsNotifOpen] = useState(false);
   const [isAvatarOpen, setIsAvatarOpen] = useState(false);
 
   const headerWrapRef = useRef<HTMLDivElement>(null);
-  const notifRef = useRef<HTMLDivElement>(null);
   const avatarRef = useRef<HTMLDivElement>(null);
   const closeTimerRef = useRef<number | null>(null);
 
@@ -87,7 +84,6 @@ export const TopBar: React.FC<TopBarProps> = ({
 
   const handleOpenMenu = (menu: MenuKey) => {
     cancelCloseTimer();
-    setIsNotifOpen(false);
     setIsAvatarOpen(false);
     setOpenMenu(menu);
   };
@@ -99,12 +95,10 @@ export const TopBar: React.FC<TopBarProps> = ({
         e.preventDefault();
         setIsSearchOpen((prev) => !prev);
         setOpenMenu(null);
-        setIsNotifOpen(false);
         setIsAvatarOpen(false);
       } else if (e.key === 'Escape') {
         setIsSearchOpen(false);
         setOpenMenu(null);
-        setIsNotifOpen(false);
         setIsAvatarOpen(false);
       }
     };
@@ -116,9 +110,6 @@ export const TopBar: React.FC<TopBarProps> = ({
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
       const target = e.target as Node;
-      if (notifRef.current && !notifRef.current.contains(target)) {
-        setIsNotifOpen(false);
-      }
       if (avatarRef.current && !avatarRef.current.contains(target)) {
         setIsAvatarOpen(false);
       }
@@ -352,7 +343,6 @@ export const TopBar: React.FC<TopBarProps> = ({
               className="tb-icon-btn"
               onClick={() => {
                 setOpenMenu(null);
-                setIsNotifOpen(false);
                 setIsAvatarOpen(false);
                 setIsSearchOpen(true);
               }}
@@ -363,46 +353,6 @@ export const TopBar: React.FC<TopBarProps> = ({
               <Search size={17} strokeWidth={1.9} />
             </button>
 
-            {/* Notifications */}
-            <div className="tb-popover-wrap" ref={notifRef}>
-              <button
-                type="button"
-                className="tb-icon-btn"
-                onClick={() => {
-                  setOpenMenu(null);
-                  setIsAvatarOpen(false);
-                  setIsNotifOpen((prev) => !prev);
-                }}
-                title="Notifications"
-                aria-label="Notifications"
-                id="btn-topbar-notif"
-              >
-                <Bell size={17} strokeWidth={1.8} />
-                <span className="tb-notif-dot" />
-              </button>
-
-              {isNotifOpen && (
-                <div className="tb-popover tb-popover-notif">
-                  <div className="tb-popover-header">
-                    <div className="tb-popover-title">Campus Notifications</div>
-                    <div className="tb-popover-subtitle">2 new announcements</div>
-                  </div>
-                  <div className="tb-notif-row">
-                    <div className="tb-notif-row-title">Weekly Assessment Active</div>
-                    <div className="tb-notif-row-desc">
-                      Mid-Term Assessment is now live under Assessments → Proctored Exams.
-                    </div>
-                  </div>
-                  <div className="tb-notif-row">
-                    <div className="tb-notif-row-title">Faculty Question Assigned</div>
-                    <div className="tb-notif-row-desc">
-                      New custom challenge added for your class.
-                    </div>
-                  </div>
-                </div>
-              )}
-            </div>
-
             {/* Avatar */}
             <div className="tb-popover-wrap" ref={avatarRef}>
               <button
@@ -410,7 +360,6 @@ export const TopBar: React.FC<TopBarProps> = ({
                 className="tb-avatar"
                 onClick={() => {
                   setOpenMenu(null);
-                  setIsNotifOpen(false);
                   setIsAvatarOpen((prev) => !prev);
                 }}
                 title={`${user.display_name || user.reg_no} Profile`}

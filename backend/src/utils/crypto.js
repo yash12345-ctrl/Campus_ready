@@ -1,11 +1,65 @@
 'use strict';
 const crypto = require('crypto');
+const os = require('os');
+const path = require('path');
+const { Worker } = require('worker_threads');
 const bcrypt = require('bcryptjs');
 const { DATA_ENCRYPTION_KEY, SESSION_SECRET } = require('../config/env');
 
 const ENC_PREFIX = 'enc:v1:';
+const SCRYPT_PREFIX = 'scrypt:v1:';
+const SCRYPT_PARAMS = { N: 16384, r: 8, p: 1, maxmem: 32 * 1024 * 1024 };
+const SCRYPT_KEYLEN = 64;
 const BCRYPT_ROUNDS = 12;
 const USER_ENCRYPTED_FIELDS = ['display_name', 'email', 'phone', 'college'];
+
+// Lazy persistent worker-thread pool for legacy bcrypt verification so it never blocks Node's event loop
+const WORKER_POOL_SIZE = Math.min(6, Math.max(2, os.cpus().length - 1));
+const bcryptWorkers = [];
+let bcryptWorkerCursor = 0;
+let bcryptReqSeq = 1;
+
+function getBcryptWorker() {
+  if (bcryptWorkers.length < WORKER_POOL_SIZE) {
+    const workerPath = path.join(__dirname, 'bcrypt.worker.js');
+    const pending = new Map();
+    const worker = new Worker(workerPath);
+    worker.unref();
+    worker.on('message', ({ id, ok, result, error }) => {
+      const job = pending.get(id);
+      if (!job) return;
+      pending.delete(id);
+      if (pending.size === 0) worker.unref();
+      if (ok) job.resolve(result);
+      else job.reject(new Error(error || 'bcrypt worker error'));
+    });
+    worker.on('error', (err) => {
+      for (const [, job] of pending) job.reject(err);
+      pending.clear();
+      worker.unref();
+    });
+    const entry = { worker, pending };
+    bcryptWorkers.push(entry);
+    return entry;
+  }
+  const entry = bcryptWorkers[bcryptWorkerCursor % bcryptWorkers.length];
+  bcryptWorkerCursor = (bcryptWorkerCursor + 1) % bcryptWorkers.length;
+  return entry;
+}
+
+function bcryptCompareAsync(plainPassword, passwordHash) {
+  try {
+    const { worker, pending } = getBcryptWorker();
+    const id = bcryptReqSeq++;
+    worker.ref();
+    return new Promise((resolve, reject) => {
+      pending.set(id, { resolve, reject });
+      worker.postMessage({ id, op: 'compare', password: plainPassword, hash: passwordHash });
+    });
+  } catch {
+    return bcrypt.compare(String(plainPassword), String(passwordHash));
+  }
+}
 
 function deriveKey(purpose) {
   const raw = (DATA_ENCRYPTION_KEY || '').trim();
@@ -89,15 +143,44 @@ function hashPhone(phone) {
 }
 
 /**
- * One-way password hashing with bcrypt (cost factor 12).
+ * One-way password hashing using Node's native multi-threaded OpenSSL scrypt
+ * (non-blocking on the event loop and OWASP-recommended).
  */
 async function hashPassword(plainPassword) {
-  return bcrypt.hash(String(plainPassword), BCRYPT_ROUNDS);
+  const salt = crypto.randomBytes(16);
+  const derived = await new Promise((resolve, reject) => {
+    crypto.scrypt(String(plainPassword), salt, SCRYPT_KEYLEN, SCRYPT_PARAMS, (err, key) => {
+      if (err) reject(err);
+      else resolve(key);
+    });
+  });
+  return `${SCRYPT_PREFIX}${salt.toString('base64url')}:${derived.toString('base64url')}`;
+}
+
+function needsPasswordRehash(passwordHash) {
+  return typeof passwordHash === 'string' && !passwordHash.startsWith(SCRYPT_PREFIX);
 }
 
 async function verifyPassword(plainPassword, passwordHash) {
   if (!plainPassword || !passwordHash) return false;
-  return bcrypt.compare(String(plainPassword), String(passwordHash));
+  const hashStr = String(passwordHash);
+
+  if (hashStr.startsWith(SCRYPT_PREFIX)) {
+    const parts = hashStr.slice(SCRYPT_PREFIX.length).split(':');
+    if (parts.length !== 2) return false;
+    const salt = Buffer.from(parts[0], 'base64url');
+    const expected = Buffer.from(parts[1], 'base64url');
+    const actual = await new Promise((resolve, reject) => {
+      crypto.scrypt(String(plainPassword), salt, expected.length, SCRYPT_PARAMS, (err, key) => {
+        if (err) reject(err);
+        else resolve(key);
+      });
+    });
+    return actual.length === expected.length && crypto.timingSafeEqual(actual, expected);
+  }
+
+  // Legacy bcrypt ($2a$/$2b$/$2y$) verified off the event loop via worker_threads pool
+  return bcryptCompareAsync(String(plainPassword), hashStr);
 }
 
 /**
@@ -204,6 +287,7 @@ module.exports = {
   hashPhone,
   hashPassword,
   verifyPassword,
+  needsPasswordRehash,
   hashSecretCode,
   verifySecretCode,
   encryptUserWriteData,

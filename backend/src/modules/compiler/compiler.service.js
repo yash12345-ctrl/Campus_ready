@@ -217,7 +217,9 @@ function order() {
   return list;
 }
 
-const MAX_CONCURRENT = Number(process.env.COMPILER_CONCURRENCY || 6);
+const MAX_CONCURRENT = Number(
+  process.env.COMPILER_CONCURRENCY || Math.min(10, Math.max(4, Math.floor(os.cpus().length * 0.75)))
+);
 let active = 0; const queue = [];
 async function gate(fn) {
   if (active >= MAX_CONCURRENT) await new Promise((r) => queue.push(r));

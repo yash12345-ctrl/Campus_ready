@@ -3,6 +3,7 @@ import './MockInterview.css';
 import { Question } from '../../types';
 import { Timer, CheckCircle, ArrowRight } from 'lucide-react';
 import { ExamFullscreenPopup } from '../../pop-up';
+import { apiRequest } from '../../api/client';
 
 interface MockInterviewProps {
   questions: Question[];
@@ -68,6 +69,16 @@ export const MockInterview: React.FC<MockInterviewProps> = ({
         title="CampusReady Mock Interview"
         examType="Mock Interview"
         onBackHome={onBackHome || onFinish}
+        onViolation={(reason, _count, detail) => {
+          apiRequest('/event', {
+            method: 'POST',
+            body: JSON.stringify({
+              type: reason,
+              activity_id: 'mock-interview',
+              metadata: { detail: detail || reason, source: 'mock-interview' }
+            })
+          }).catch(() => {});
+        }}
       />
       <div className="mock-header">
         <div>

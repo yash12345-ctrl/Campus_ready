@@ -9,8 +9,9 @@ const { canAccessClass } = require('../../middlewares/role.middleware');
 
 async function getOverview(req, res) {
   try {
-    const cls = req.query.class === 'none' ? null : req.query.class;
-    if (cls !== null && cls !== undefined && !/^\d+$/.test(cls)) {
+    const raw = req.query.class;
+    const cls = raw === 'none' ? null : raw === 'all' || raw === undefined ? 'all' : raw;
+    if (cls !== null && cls !== 'all' && !/^\d+$/.test(cls)) {
       return res.status(400).json({ error: 'Invalid class' });
     }
     const overview = await facultyService.getOverview(cls);
@@ -22,23 +23,9 @@ async function getOverview(req, res) {
 
 async function getStudentAudit(req, res) {
   try {
-    const id = req.params.id;
-    const [attempts, events] = await Promise.all([
-      prisma.attempt.findMany({
-        where: { user_id: id },
-        orderBy: { created_at: 'desc' },
-        take: 100
-      }),
-      prisma.event.findMany({
-        where: { user_id: id },
-        orderBy: { created_at: 'desc' },
-        take: 200
-      })
-    ]);
-    res.json({
-      attempts: attempts.map((a) => ({ ...a, id: Number(a.id) })),
-      events: events.map((e) => ({ ...e, id: Number(e.id) }))
-    });
+    const audit = await facultyService.getStudentFullAudit(req.params.id);
+    if (!audit) return res.status(404).json({ error: 'Student not found' });
+    res.json(audit);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

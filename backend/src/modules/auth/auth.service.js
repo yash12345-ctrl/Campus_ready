@@ -11,6 +11,7 @@ const {
   hashPhone,
   hashPassword,
   verifyPassword,
+  needsPasswordRehash,
   hashSecretCode,
   verifySecretCode
 } = require('../../utils/crypto');
@@ -58,11 +59,23 @@ async function login(regNo, password, clientIp) {
 
   hits.delete(k1);
 
-  // Update last login
-  prisma.user.update({
-    where: { id: u.id },
-    data: { last_login_at: new Date() }
-  }).catch(() => {});
+  // Update last login and transparently upgrade legacy bcrypt hashes to native multi-threaded scrypt
+  const updateLoginData = { last_login_at: new Date() };
+  if (needsPasswordRehash(u.password_hash)) {
+    hashPassword(password)
+      .then((newHash) =>
+        prisma.user.update({
+          where: { id: u.id },
+          data: { ...updateLoginData, password_hash: newHash }
+        })
+      )
+      .catch(() => {});
+  } else {
+    prisma.user.update({
+      where: { id: u.id },
+      data: updateLoginData
+    }).catch(() => {});
+  }
 
   const token = jwt.sign(
     { id: u.id, reg_no: u.reg_no, role: u.role, cls: u.class_id ?? null },

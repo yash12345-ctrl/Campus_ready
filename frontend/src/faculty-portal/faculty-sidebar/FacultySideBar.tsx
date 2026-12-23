@@ -7,7 +7,6 @@ import {
   Code2,
   HelpCircle,
   Layers,
-  Shield,
   LogOut
 } from 'lucide-react';
 
@@ -20,7 +19,6 @@ interface FacultySideBarProps {
 }
 
 export const FacultySideBar: React.FC<FacultySideBarProps> = ({
-  user,
   activeTab,
   onSelectTab,
   studentCount,
@@ -88,18 +86,6 @@ export const FacultySideBar: React.FC<FacultySideBarProps> = ({
               <span>Practice</span>
             </span>
           </button>
-
-          {user.is_admin && (
-            <button
-              className={`faculty-sb-link ${activeTab === 'faculty' ? 'active' : ''}`}
-              onClick={() => onSelectTab('faculty')}
-            >
-              <span className="faculty-sb-link-main">
-                <Shield size={16} />
-                <span>Co-Faculty</span>
-              </span>
-            </button>
-          )}
         </div>
       </div>
 

@@ -6,11 +6,8 @@ import { apiRequest } from '../api/client';
 import { FacultyTopBar } from './faculty-topbar/FacultyTopBar';
 import { FacultySideBar } from './faculty-sidebar/FacultySideBar';
 import { StudentTab } from './student-tab/StudentTab';
-import { ExamTab } from './exam-tab/ExamTab';
 import { PracticeTab } from './practice/PracticeTab';
-import { QuestionTab } from './question/QuestionTab';
-import { SectionTab } from './section/SectionTab';
-import { FacultyTab } from './faculty-tab/FacultyTab';
+import { ComingSoon } from '../coming-soon';
 
 interface FacultyPortalProps {
   user: User;
@@ -20,8 +17,7 @@ interface FacultyPortalProps {
 
 export const FacultyPortal: React.FC<FacultyPortalProps> = ({
   user,
-  onLogout,
-  onMonitorExam
+  onLogout
 }) => {
   const [activeTab, setActiveTab] = useState('students');
   const [classes, setClasses] = useState<any[]>([]);
@@ -34,7 +30,7 @@ export const FacultyPortal: React.FC<FacultyPortalProps> = ({
       try {
         const [clsList, ov] = await Promise.all([
           apiRequest('/faculty/classes'),
-          apiRequest(`/faculty/overview?class=${selectedClassId === 'all' ? (user.class_id || 1) : selectedClassId}`)
+          apiRequest(`/faculty/overview?class=${selectedClassId === 'all' ? 'all' : selectedClassId}`)
         ]);
         setClasses(Array.isArray(clsList) ? clsList : []);
         setOverview(ov);
@@ -68,17 +64,45 @@ export const FacultyPortal: React.FC<FacultyPortalProps> = ({
         />
 
         <main className="faculty-portal-main">
-          {activeTab === 'students' && <StudentTab students={students} />}
-          {activeTab === 'exams' && <ExamTab onMonitorExam={onMonitorExam} />}
+          {activeTab === 'students' && (
+            <StudentTab
+              students={students}
+              onRefresh={() => setRefreshKey((k) => k + 1)}
+            />
+          )}
+          {activeTab === 'exams' && (
+            <ComingSoon
+              title="Proctored Examinations"
+              subtitle="This feature is coming soon and currently under development."
+              badge="Coming soon"
+              highlights={[]}
+              onBack={() => setActiveTab('students')}
+            />
+          )}
           {activeTab === 'practice' && (
             <PracticeTab
               overview={overview}
               onRefresh={() => setRefreshKey((k) => k + 1)}
             />
           )}
-          {activeTab === 'questions' && <QuestionTab />}
-          {activeTab === 'sections' && <SectionTab />}
-          {activeTab === 'faculty' && <FacultyTab />}
+          {activeTab === 'questions' && (
+            <ComingSoon
+              title="Custom Question Authoring"
+              subtitle="This feature is coming soon and currently under development."
+              badge="Coming soon"
+              highlights={[]}
+              onBack={() => setActiveTab('students')}
+            />
+          )}
+          {activeTab === 'sections' && (
+            <ComingSoon
+              title="Academic Sections"
+              subtitle="This feature is coming soon and currently under development."
+              badge="Coming soon"
+              highlights={[]}
+              onBack={() => setActiveTab('students')}
+            />
+          )}
         </main>
       </div>
     </div>

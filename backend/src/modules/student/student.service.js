@@ -81,10 +81,25 @@ async function getAllTopics() {
 
 async function findItem(slugOrId) {
   if (!slugOrId) return null;
-  const isNum = /^\d+$/.test(String(slugOrId));
+  const key = String(slugOrId);
+  const index = await cached('items:index', 30000, async () => {
+    const all = await itemsForClass(null);
+    const byKey = new Map();
+    for (const it of all) {
+      if (it.slug) byKey.set(String(it.slug), it);
+      byKey.set(String(it.id), it);
+      byKey.set(String(it.db_id), it);
+    }
+    return byKey;
+  });
+
+  const cachedHit = index.get(key);
+  if (cachedHit) return cachedHit;
+
+  const isNum = /^\d+$/.test(key);
   const where = isNum
-    ? { OR: [{ id: BigInt(slugOrId) }, { slug: String(slugOrId) }] }
-    : { slug: String(slugOrId) };
+    ? { OR: [{ id: BigInt(key) }, { slug: key }] }
+    : { slug: key };
 
   const q = await prisma.question.findFirst({ where: { ...where, active: true } });
   return q ? formatQuestion(q) : null;
@@ -93,15 +108,35 @@ async function findItem(slugOrId) {
 const visibleTo = (it, cls) => true;
 
 async function itemsForClass(cls) {
-  const where = cls === null || cls === undefined || cls === ''
-    ? { active: true }
-    : { active: true, OR: [{ class_id: null }, { class_id: Number(cls) }] };
+  const cacheKey =
+    cls === null || cls === undefined || cls === ''
+      ? 'items:all'
+      : `items:cls:${Number(cls)}`;
 
-  const questions = await prisma.question.findMany({
-    where,
-    orderBy: { id: 'asc' }
+  return cached(cacheKey, 30000, async () => {
+    const where =
+      cls === null || cls === undefined || cls === ''
+        ? { active: true }
+        : { active: true, OR: [{ class_id: null }, { class_id: Number(cls) }] };
+
+    const questions = await prisma.question.findMany({
+      where,
+      orderBy: { id: 'asc' }
+    });
+    return questions.map(formatQuestion);
   });
-  return questions.map(formatQuestion);
+}
+
+async function publicItemsForClass(cls) {
+  const cacheKey =
+    cls === null || cls === undefined || cls === ''
+      ? 'publicItems:all'
+      : `publicItems:cls:${Number(cls)}`;
+
+  return cached(cacheKey, 30000, async () => {
+    const items = await itemsForClass(cls);
+    return items.map(publicItem);
+  });
 }
 
 async function findItemFor(user, id) {
@@ -118,17 +153,8 @@ async function getDailyChallengeForUser(userId, cls = null) {
   const todayStr = today(APP_TIMEZONE);
   const yesterdayStr = dateInTz(-1);
 
-  const where =
-    cls === null || cls === undefined || cls === ''
-      ? { active: true, class_id: null }
-      : { active: true, OR: [{ class_id: null }, { class_id: Number(cls) }] };
-
-  const [allItems, progress, recentAssigned] = await Promise.all([
-    prisma.question.findMany({
-      where,
-      select: { slug: true },
-      orderBy: { slug: 'asc' }
-    }),
+  const [classItems, progress, recentAssigned] = await Promise.all([
+    itemsForClass(cls),
     userId
       ? prisma.progress.findUnique({
           where: { user_id: userId },
@@ -144,6 +170,11 @@ async function getDailyChallengeForUser(userId, cls = null) {
         })
       : Promise.resolve([])
   ]);
+
+  const allItems =
+    cls === null || cls === undefined || cls === ''
+      ? classItems.filter((i) => i.class_id === null && i.slug)
+      : classItems.filter((i) => i.slug);
 
   const activeSet = new Set(allItems.map((i) => i.slug));
   const completedList = progress?.completed || [];
@@ -314,6 +345,7 @@ module.exports = {
   getAllTopics,
   findItem,
   itemsForClass,
+  publicItemsForClass,
   findItemFor,
   dailyId,
   getDailyChallengeForUser,

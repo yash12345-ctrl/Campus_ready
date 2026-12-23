@@ -1,6 +1,6 @@
 .exam-room-header {
   position: sticky;
-  top: 0;
+  top: 40px;
   z-index: 50;
   background: #0f172a;
   color: #fff;
@@ -39,10 +39,103 @@
 .penalty-overlay {
   position: fixed;
   inset: 0;
-  z-index: 999;
-  background: rgba(15, 23, 42, 0.95);
+  z-index: 980;
+  background: rgba(15, 23, 42, 0.86);
+  backdrop-filter: blur(8px);
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 20px;
+}
+
+/* Pre-flight security check grid */
+.pe-preflight-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 18px;
+}
+
+.pe-check-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 11px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: #f8fafc;
+}
+
+.pe-check-item.ok {
+  border-color: #bbf7d0;
+  background: #f0fdf4;
+  color: #166534;
+}
+
+.pe-check-item.warn {
+  border-color: #fde68a;
+  background: #fffbeb;
+  color: #92400e;
+}
+
+.pe-check-item.bad {
+  border-color: #fecaca;
+  background: #fef2f2;
+  color: #991b1b;
+}
+
+.pe-check-item svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.pe-check-title {
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.pe-check-sub {
+  font-size: 11.5px;
+  opacity: 0.85;
+  margin-top: 2px;
+}
+
+/* Violation summary on submission screen */
+.pe-summary-flags {
+  margin: 16px 0 6px;
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  text-align: left;
+}
+
+.pe-summary-flags-title {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #991b1b;
+  margin-bottom: 8px;
+}
+
+.pe-summary-flags ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: #7f1d1d;
+}
+
+.pe-summary-flags li {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+@media (max-width: 600px) {
+  .pe-preflight-grid {
+    grid-template-columns: 1fr;
+  }
 }

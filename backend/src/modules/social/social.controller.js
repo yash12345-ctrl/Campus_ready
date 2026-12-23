@@ -47,7 +47,26 @@ async function getLeaderboard(req, res) {
 async function recordEvent(req, res) {
   try {
     const { type, activity_id = '' } = req.body || {};
-    const allowed = ['paste', 'copy-blocked', 'fullscreen-exit', 'tab-hidden', 'tab-visible', 'window-blur', 'window-focus', 'lesson-open', 'mock-start', 'mock-finish'];
+    const allowed = [
+      'paste',
+      'copy-blocked',
+      'clipboard',
+      'fullscreen-exit',
+      'tab-hidden',
+      'tab-visible',
+      'tab-switch',
+      'window-blur',
+      'window-focus',
+      'split-screen',
+      'devtools',
+      'multi-tab',
+      'multi-monitor',
+      'shortcut',
+      'navigation',
+      'lesson-open',
+      'mock-start',
+      'mock-finish'
+    ];
     if (!allowed.includes(type)) return res.status(400).json({ error: 'Invalid event' });
     if (limited('ev:' + req.user.id, 120, 3600000)) return res.json({ ok: true });
 

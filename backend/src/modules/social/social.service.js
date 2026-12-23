@@ -46,8 +46,14 @@ async function getFullBoard() {
 }
 
 async function getClassBoard(cls) {
-  const want = cls === undefined || cls === null || cls === '' ? null : Number(cls);
-  const rows = (await getFullBoard()).filter((r) => (r.class_id === null ? null : Number(r.class_id)) === want).map((r) => ({ ...r }));
+  const full = await getFullBoard();
+  let rows;
+  if (cls === 'all') {
+    rows = full.map((r) => ({ ...r }));
+  } else {
+    const want = cls === undefined || cls === null || cls === '' ? null : Number(cls);
+    rows = full.filter((r) => (r.class_id === null ? null : Number(r.class_id)) === want).map((r) => ({ ...r }));
+  }
   let rank = 0;
   let prev = null;
   rows.forEach((r, i) => {

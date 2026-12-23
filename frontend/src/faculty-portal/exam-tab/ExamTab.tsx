@@ -17,6 +17,9 @@ export const ExamTab: React.FC<ExamTabProps> = ({ onMonitorExam }) => {
   const [mcqCount, setMcqCount] = useState(5);
   const [codeCount, setCodeCount] = useState(2);
   const [fullscreen, setFullscreen] = useState(true);
+  const [blockClipboard, setBlockClipboard] = useState(true);
+  const [maxViolations, setMaxViolations] = useState(3);
+  const [accessCode, setAccessCode] = useState('');
   const [loading, setLoading] = useState(false);
 
   const loadExams = async () => {
@@ -46,7 +49,11 @@ export const ExamTab: React.FC<ExamTabProps> = ({ onMonitorExam }) => {
           config: {
             mcqCount,
             codeCount,
-            requireFullscreen: fullscreen
+            requireFullscreen: fullscreen,
+            blockClipboard,
+            blurProtection: true,
+            maxViolations,
+            ...(accessCode.trim() ? { accessCode: accessCode.trim() } : {})
           }
         })
       });
@@ -108,12 +115,33 @@ export const ExamTab: React.FC<ExamTabProps> = ({ onMonitorExam }) => {
                 <label>MCQs per student</label>
                 <input type="number" min={0} value={mcqCount} onChange={(e) => setMcqCount(Number(e.target.value))} />
               </div>
+              <div>
+                <label>Coding questions per student</label>
+                <input type="number" min={0} value={codeCount} onChange={(e) => setCodeCount(Number(e.target.value))} />
+              </div>
+              <div>
+                <label>Max Warnings Before Auto-Submit</label>
+                <select value={maxViolations} onChange={(e) => setMaxViolations(Number(e.target.value))}>
+                  <option value={1}>1 Strike (Instant Auto-Submit)</option>
+                  <option value={2}>2 Strikes (Strict)</option>
+                  <option value={3}>3 Strikes (Recommended)</option>
+                  <option value={5}>5 Strikes (Lenient)</option>
+                </select>
+              </div>
+              <div>
+                <label>Access Code (Optional)</label>
+                <input placeholder="e.g. CS301" value={accessCode} onChange={(e) => setAccessCode(e.target.value)} />
+              </div>
             </div>
 
-            <div className="row" style={{ gap: '16px', marginBottom: '16px' }}>
+            <div className="row" style={{ gap: '18px', marginBottom: '16px', flexWrap: 'wrap' }}>
               <label style={{ display: 'flex', alignItems: 'center', gap: '8px', margin: 0, cursor: 'pointer' }}>
                 <input type="checkbox" style={{ width: 'auto' }} checked={fullscreen} onChange={(e) => setFullscreen(e.target.checked)} />
-                Require Fullscreen Lockdown
+                Require Fullscreen & Keyboard Lockdown
+              </label>
+              <label style={{ display: 'flex', alignItems: 'center', gap: '8px', margin: 0, cursor: 'pointer' }}>
+                <input type="checkbox" style={{ width: 'auto' }} checked={blockClipboard} onChange={(e) => setBlockClipboard(e.target.checked)} />
+                Block Copy/Paste, Right-Click & DevTools
               </label>
             </div>
 

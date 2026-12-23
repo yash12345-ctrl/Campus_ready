@@ -11,14 +11,14 @@ async function getBank(req, res) {
     const [tracks, topics, items, dailyStatus] = await Promise.all([
       studentService.getAllTracks(),
       studentService.getAllTopics(),
-      studentService.itemsForClass(req.user.cls),
+      studentService.publicItemsForClass(req.user.cls),
       studentService.getDailyChallengeForUser(req.user.id, req.user.cls)
     ]);
 
     res.json({
       tracks,
       topics,
-      items: items.map(studentService.publicItem),
+      items,
       languages: compiler.LANGUAGE_LIST,
       daily: dailyStatus.questionId,
       dailyStatus,

@@ -17,9 +17,11 @@ body.efp-has-bar {
   top: 0;
   left: 0;
   right: 0;
+  width: 100%;
+  box-sizing: border-box;
   z-index: 900;
   height: 40px;
-  padding: 0 20px;
+  padding: 0 16px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -88,8 +90,11 @@ body.efp-has-bar {
   color: #cbd5e1;
   font-family: inherit;
   font-size: 12px;
-  font-weight: 500;
+  font-weight: 600;
   cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   transition: background-color 0.12s ease, color 0.12s ease, border-color 0.12s ease;
 }
 
@@ -97,6 +102,77 @@ body.efp-has-bar {
   background: rgba(239, 68, 68, 0.15);
   border-color: rgba(239, 68, 68, 0.45);
   color: #fecaca;
+}
+
+/* Live Invigilator Warning Banner */
+.efp-invigilator-banner {
+  position: fixed;
+  top: 48px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 950;
+  max-width: 640px;
+  width: calc(100% - 32px);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: #fef2f2;
+  border: 1px solid #fca5a5;
+  color: #991b1b;
+  font-size: 13px;
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.2);
+}
+
+.efp-invigilator-inner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.efp-invigilator-close {
+  border: none;
+  background: transparent;
+  color: #991b1b;
+  cursor: pointer;
+  display: inline-flex;
+  padding: 4px;
+  border-radius: 6px;
+}
+
+.efp-invigilator-close:hover {
+  background: rgba(185, 28, 28, 0.1);
+}
+
+.efp-monitor-warn {
+  margin-top: 14px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  color: #92400e;
+  font-size: 12.5px;
+  font-weight: 500;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.efp-confirm-box {
+  margin-top: 16px;
+  padding: 14px 16px;
+  border-radius: 8px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+}
+
+.efp-confirm-text {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: #334155;
 }
 
 /* Modal Backdrop */
@@ -361,6 +437,16 @@ body.efp-has-bar {
 .efp-btn-danger-outline:hover {
   background: #fef2f2;
   border-color: #fca5a5;
+}
+
+.efp-btn-danger {
+  background: #dc2626;
+  border: 1px solid #dc2626;
+  color: #ffffff;
+}
+
+.efp-btn-danger:hover {
+  background: #b91c1c;
 }
 
 @media (max-width: 480px) {

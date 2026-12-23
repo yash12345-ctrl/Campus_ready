@@ -2,6 +2,32 @@
 const { PrismaClient } = require('@prisma/client');
 const { encryptUserWriteData, decryptResultDeep } = require('../utils/crypto');
 
+const MODELS_WITHOUT_DIRECT_ENCRYPTED_FIELDS = new Set([
+  'Track',
+  'Topic',
+  'Question',
+  'Progress',
+  'Attempt',
+  'Event',
+  'Exam',
+  'ExamFlag',
+  'Class',
+  'DiscussionVote'
+]);
+
+function mayContainUserFields(model, args) {
+  if (!model || model === 'User') return true;
+  if (!MODELS_WITHOUT_DIRECT_ENCRYPTED_FIELDS.has(model)) return true;
+  if (!args) return false;
+  if (args.include) return true;
+  if (args.select && typeof args.select === 'object') {
+    for (const val of Object.values(args.select)) {
+      if (val && typeof val === 'object') return true;
+    }
+  }
+  return false;
+}
+
 function createEncryptedPrismaClient() {
   const base = new PrismaClient({
     log: process.env.NODE_ENV === 'development' ? ['warn', 'error'] : ['error']
@@ -35,6 +61,7 @@ function createEncryptedPrismaClient() {
           }
 
           const result = await query(args);
+          if (!mayContainUserFields(model, args)) return result;
           return decryptResultDeep(result);
         }
       }

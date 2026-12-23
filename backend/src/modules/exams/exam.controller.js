@@ -7,6 +7,30 @@ const { clientIp, ipMatches } = require('../../utils/network');
 const { bust } = require('../../db/cache');
 const crypto = require('crypto');
 
+const SERVER_FLAG_WEIGHTS = {
+  'tab-switch': 3,
+  'tab-hidden': 3,
+  'window-blur': 2,
+  'fullscreen-exit': 3,
+  'split-screen': 2,
+  devtools: 4,
+  'multi-tab': 4,
+  'multi-monitor': 2,
+  shortcut: 2,
+  clipboard: 1,
+  navigation: 2,
+  'auto-terminated': 5
+};
+
+function resolveServerFlagWeight(type, rawWeight) {
+  if (Object.prototype.hasOwnProperty.call(SERVER_FLAG_WEIGHTS, type)) {
+    return SERVER_FLAG_WEIGHTS[type];
+  }
+  const n = Number(rawWeight);
+  if (!Number.isFinite(n) || n < 1) return 1;
+  return Math.min(5, Math.round(n));
+}
+
 async function getStudentExams(req, res) {
   try {
     const now = new Date();
@@ -104,6 +128,7 @@ async function startExam(req, res) {
     }
 
     res.json({
+      title: e.title,
       session_id: sid,
       deadline: a.deadline,
       questions: questions.map((q) => ({
@@ -118,9 +143,10 @@ async function startExam(req, res) {
       answers: a.answers || {},
       code: a.code || {},
       config: {
-        requireFullscreen: !!cfg.requireFullscreen,
-        blockClipboard: !!cfg.blockClipboard,
-        blurProtection: !!cfg.blurProtection,
+        requireFullscreen: cfg.requireFullscreen !== false,
+        blockClipboard: cfg.blockClipboard !== false,
+        blurProtection: cfg.blurProtection !== false,
+        maxViolations: Math.max(1, Number(cfg.maxViolations ?? 3)),
         camera: cfg.camera || 'off'
       }
     });
@@ -132,10 +158,21 @@ async function startExam(req, res) {
 async function answerExam(req, res) {
   try {
     const { qid, answer, sid } = req.body || {};
+    if (!sid) return res.status(403).json({ error: 'Missing exam session' });
     const a = await prisma.examAttempt.findFirst({
       where: { exam_id: Number(req.params.id), user_id: req.user.id, session_id: sid, status: 'in_progress' }
     });
     if (!a) return res.status(403).json({ error: 'Session invalid or exam expired' });
+
+    if (examService.expired(a)) {
+      const e = await examService.getExamById(req.params.id);
+      const finalScore = await examService.gradeAttempt(a, e);
+      await prisma.examAttempt.update({
+        where: { id: a.id },
+        data: { status: 'submitted', submitted_at: a.deadline, score: finalScore }
+      });
+      return res.status(403).json({ error: 'Exam deadline has expired.' });
+    }
 
     const answers = { ...(a.answers || {}), [qid]: answer };
     const answeredCount = Object.keys(answers).length;
@@ -152,10 +189,21 @@ async function answerExam(req, res) {
 async function codeExam(req, res) {
   try {
     const { qid, code, sid } = req.body || {};
+    if (!sid) return res.status(403).json({ error: 'Missing exam session' });
     const a = await prisma.examAttempt.findFirst({
       where: { exam_id: Number(req.params.id), user_id: req.user.id, session_id: sid, status: 'in_progress' }
     });
     if (!a) return res.status(403).json({ error: 'Session invalid or exam expired' });
+
+    if (examService.expired(a)) {
+      const e = await examService.getExamById(req.params.id);
+      const finalScore = await examService.gradeAttempt(a, e);
+      await prisma.examAttempt.update({
+        where: { id: a.id },
+        data: { status: 'submitted', submitted_at: a.deadline, score: finalScore }
+      });
+      return res.status(403).json({ error: 'Exam deadline has expired.' });
+    }
 
     const codes = { ...(a.code || {}), [qid]: code };
     await prisma.examAttempt.update({
@@ -171,20 +219,91 @@ async function codeExam(req, res) {
 async function beatExam(req, res) {
   try {
     const { sid, flags = [] } = req.body || {};
+    if (!sid) return res.status(403).json({ error: 'Missing exam session' });
     const a = await prisma.examAttempt.findFirst({
-      where: { exam_id: Number(req.params.id), user_id: req.user.id, session_id: sid, status: 'in_progress' }
+      where: { exam_id: Number(req.params.id), user_id: req.user.id, session_id: sid }
     });
     if (!a) return res.status(403).json({ error: 'Session invalid or exam expired' });
 
+    if (a.status === 'submitted') {
+      return res.json({
+        ok: false,
+        forceSubmitted: true,
+        score: a.score,
+        message: a.message || 'This exam has been ended and submitted.'
+      });
+    }
+
+    if (a.status !== 'in_progress') {
+      return res.status(403).json({ error: 'Session invalid or exam expired' });
+    }
+
+    const e = await examService.getExamById(req.params.id);
+
+    if (examService.expired(a)) {
+      const finalScore = await examService.gradeAttempt(a, e);
+      await prisma.examAttempt.update({
+        where: { id: a.id },
+        data: { status: 'submitted', submitted_at: a.deadline, score: finalScore }
+      });
+      return res.json({
+        ok: false,
+        forceSubmitted: true,
+        reason: 'timeout',
+        score: finalScore,
+        message: 'Time expired. Your exam has been automatically submitted.'
+      });
+    }
+
     if (Array.isArray(flags) && flags.length) {
       await prisma.examFlag.createMany({
-        data: flags.map((f) => ({
-          attempt_id: a.id,
-          type: String(f.type || 'flag').slice(0, 50),
-          detail: String(f.detail || '').slice(0, 200),
-          weight: Number(f.weight || 1)
-        }))
+        data: flags.slice(0, 20).map((f) => {
+          const type = String(f.type || 'flag').slice(0, 50);
+          return {
+            attempt_id: a.id,
+            type,
+            detail: String(f.detail || '').slice(0, 200),
+            weight: resolveServerFlagWeight(type, f.weight)
+          };
+        })
       });
+
+      // Server-side enforcement of maxViolations so blocking /submit on the client cannot bypass termination
+      const maxViolations = Math.max(1, Number(e?.config?.maxViolations ?? 3));
+      const violationCount = await prisma.examFlag.count({
+        where: { attempt_id: a.id, weight: { gt: 0 } }
+      });
+
+      if (violationCount >= maxViolations) {
+        await prisma.examFlag.create({
+          data: {
+            attempt_id: a.id,
+            type: 'auto-terminated',
+            detail: `Server auto-submitted after reaching ${violationCount}/${maxViolations} security violations`,
+            weight: 5
+          }
+        });
+        const finalScore = await examService.gradeAttempt(a, e);
+        const msg = `Exam auto-submitted after reaching ${maxViolations} security violations.`;
+        await prisma.examAttempt.update({
+          where: { id: a.id },
+          data: {
+            status: 'submitted',
+            submitted_at: new Date(),
+            score: finalScore,
+            last_beat: new Date(),
+            message: msg,
+            message_at: new Date()
+          }
+        });
+        return res.json({
+          ok: false,
+          forceSubmitted: true,
+          reason: 'max-violations',
+          score: finalScore,
+          message: msg
+        });
+      }
     }
 
     await prisma.examAttempt.update({
@@ -212,11 +331,37 @@ async function snapshotExam(req, res) {
 
 async function submitExam(req, res) {
   try {
+    const { reason = 'normal', sid } = req.body || {};
+    if (!sid) return res.status(403).json({ error: 'Invalid exam session.' });
+
     const e = await examService.getExamById(req.params.id);
     const a = await prisma.examAttempt.findFirst({
       where: { exam_id: Number(req.params.id), user_id: req.user.id, status: 'in_progress' }
     });
     if (!a) return res.status(400).json({ error: 'No active exam attempt to submit' });
+    if (a.session_id !== sid) {
+      return res.status(403).json({ error: 'Invalid or stale exam session.' });
+    }
+
+    if (reason === 'max-violations') {
+      await prisma.examFlag.create({
+        data: {
+          attempt_id: a.id,
+          type: 'auto-terminated',
+          detail: 'Exam auto-submitted after exceeding maximum allowed security violations',
+          weight: 5
+        }
+      });
+    } else if (reason === 'manual-exit') {
+      await prisma.examFlag.create({
+        data: {
+          attempt_id: a.id,
+          type: 'manual-exit',
+          detail: 'Student exited protected exam via Exit Exam button',
+          weight: 0
+        }
+      });
+    }
 
     const finalScore = await examService.gradeAttempt(a, e);
     await prisma.examAttempt.update({
@@ -228,7 +373,7 @@ async function submitExam(req, res) {
       }
     });
 
-    res.json({ ok: true, score: finalScore });
+    res.json({ ok: true, score: finalScore, reason });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

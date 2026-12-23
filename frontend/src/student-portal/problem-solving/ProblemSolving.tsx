@@ -223,6 +223,16 @@ export const ProblemSolving: React.FC<ProblemSolvingProps> = ({
         maxViolations={3}
         allowClipboard={false}
         onBackHome={handleBackHome}
+        onViolation={(reason, _count, detail) => {
+          apiRequest('/event', {
+            method: 'POST',
+            body: JSON.stringify({
+              type: reason,
+              activity_id: question?.id || questionId,
+              metadata: { detail: detail || reason, source: question?.type || 'problem' }
+            })
+          }).catch(() => {});
+        }}
       />
 
       {loading ? (

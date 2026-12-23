@@ -12,7 +12,7 @@ import { InterviewPrep } from './interview-prep/InterviewPrep';
 import { MockInterview } from './mock-interview/MockInterview';
 import { Playground } from './playground/Playground';
 import { Leaderboard } from './leaderboard/Leaderboard';
-import { ComingSoon } from '../coming-soon';
+import { StudentExam } from './student-exam/StudentExam';
 import { MyProgress } from './my-progress/MyProgress';
 import { MySubmissions } from './my-submissions/MySubmissions';
 import { Discuss } from './discuss/Discuss';
@@ -302,13 +302,7 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
           {activeTab === 'leaderboard' && <Leaderboard currentRegNo={user.reg_no} />}
 
           {activeTab === 'student-exam' && (
-            <ComingSoon
-              title="Proctored Exams"
-              subtitle="Official timed campus assessments and proctored examinations for your section are currently being prepared and will open soon."
-              primaryLabel="Explore practice problems"
-              onPrimaryAction={() => handleNavigateTab('practice-topics', true)}
-              onBack={() => handleNavigateTab('home')}
-            />
+            <StudentExam onEnterExam={(examId) => onNavigateGlobal('exam', examId)} />
           )}
         </main>
       </div>
