@@ -264,7 +264,8 @@ export const InterviewPrep: React.FC<InterviewPrepProps> = ({
             </button>
             <button type="button" className="ip-btn ip-btn-primary" onClick={onStartMock}>
               <Play size={14} fill="currentColor" />
-              <span>Timed Mock Test (30 min)</span>
+              <span className="ip-mock-full">Timed Mock Test (30 min)</span>
+              <span className="ip-mock-short">Mock Test (30m)</span>
             </button>
           </div>
         </div>
@@ -423,67 +424,69 @@ export const InterviewPrep: React.FC<InterviewPrepProps> = ({
               ))}
             </div>
 
-            <select
-              className="ip-select"
-              value={String(diffFilter)}
-              onChange={(e) => {
-                const v = e.target.value;
-                setDiffFilter(v === 'all' ? 'all' : (Number(v) as 1 | 2 | 3));
-                setPage(1);
-              }}
-              aria-label="Filter by difficulty"
-            >
-              <option value="all">All difficulties</option>
-              <option value="1">Easy</option>
-              <option value="2">Medium</option>
-              <option value="3">Hard</option>
-            </select>
+            <div className="ip-select-grid">
+              <select
+                className="ip-select"
+                value={String(diffFilter)}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  setDiffFilter(v === 'all' ? 'all' : (Number(v) as 1 | 2 | 3));
+                  setPage(1);
+                }}
+                aria-label="Filter by difficulty"
+              >
+                <option value="all">All difficulties</option>
+                <option value="1">Easy</option>
+                <option value="2">Medium</option>
+                <option value="3">Hard</option>
+              </select>
 
-            <select
-              className="ip-select"
-              value={topicFilter}
-              onChange={(e) => {
-                setTopicFilter(e.target.value);
-                setPage(1);
-              }}
-              aria-label="Filter by topic"
-            >
-              <option value="all">All topics</option>
-              {trackTopics.map((tid) => (
-                <option key={tid} value={tid}>
-                  {topicLabel(tid)}
-                </option>
-              ))}
-            </select>
+              <select
+                className="ip-select"
+                value={topicFilter}
+                onChange={(e) => {
+                  setTopicFilter(e.target.value);
+                  setPage(1);
+                }}
+                aria-label="Filter by topic"
+              >
+                <option value="all">All topics</option>
+                {trackTopics.map((tid) => (
+                  <option key={tid} value={tid}>
+                    {topicLabel(tid)}
+                  </option>
+                ))}
+              </select>
 
-            <select
-              className="ip-select"
-              value={statusFilter}
-              onChange={(e) => {
-                setStatusFilter(e.target.value as StatusFilter);
-                setPage(1);
-              }}
-              aria-label="Filter by status"
-            >
-              <option value="all">All status</option>
-              <option value="unsolved">Unsolved</option>
-              <option value="solved">Solved</option>
-            </select>
+              <select
+                className="ip-select"
+                value={statusFilter}
+                onChange={(e) => {
+                  setStatusFilter(e.target.value as StatusFilter);
+                  setPage(1);
+                }}
+                aria-label="Filter by status"
+              >
+                <option value="all">All status</option>
+                <option value="unsolved">Unsolved</option>
+                <option value="solved">Solved</option>
+              </select>
 
-            <select
-              className="ip-select"
-              value={sortMode}
-              onChange={(e) => {
-                setSortMode(e.target.value as SortMode);
-                setPage(1);
-              }}
-              aria-label="Sort problems"
-            >
-              <option value="recommended">Recommended</option>
-              <option value="easy-first">Difficulty: Easy → Hard</option>
-              <option value="hard-first">Difficulty: Hard → Easy</option>
-              <option value="title">Title: A → Z</option>
-            </select>
+              <select
+                className="ip-select"
+                value={sortMode}
+                onChange={(e) => {
+                  setSortMode(e.target.value as SortMode);
+                  setPage(1);
+                }}
+                aria-label="Sort problems"
+              >
+                <option value="recommended">Recommended</option>
+                <option value="easy-first">Difficulty: Easy → Hard</option>
+                <option value="hard-first">Difficulty: Hard → Easy</option>
+                <option value="title">Title: A → Z</option>
+              </select>
+            </div>
 
             {hasActiveFilters && (
               <button type="button" className="ip-clear-btn" onClick={resetFilters}>
@@ -515,51 +518,87 @@ export const InterviewPrep: React.FC<InterviewPrepProps> = ({
             </button>
           </div>
         ) : (
-          <table className="ip-table">
-            <thead>
-              <tr>
-                <th className="ip-col-status" aria-label="Status" />
-                <th>Problem</th>
-                <th className="ip-col-hide">Topic</th>
-                <th>Format</th>
-                <th>Difficulty</th>
-                <th className="ip-col-num">XP</th>
-                <th className="ip-col-act" aria-label="Action" />
-              </tr>
-            </thead>
-            <tbody>
+          <>
+            <table className="ip-table">
+              <thead>
+                <tr>
+                  <th className="ip-col-status" aria-label="Status" />
+                  <th>Problem</th>
+                  <th className="ip-col-hide">Topic</th>
+                  <th>Format</th>
+                  <th>Difficulty</th>
+                  <th className="ip-col-num">XP</th>
+                  <th className="ip-col-act" aria-label="Action" />
+                </tr>
+              </thead>
+              <tbody>
+                {pageItems.map((q) => {
+                  const solved = completedSet.has(q.id);
+                  const d = DIFF_META[q.level || 1] || DIFF_META[1];
+                  return (
+                    <tr key={q.id} onClick={() => onSelectQuestion(q.id)}>
+                      <td className="ip-col-status">
+                        <span className={`ip-check ${solved ? 'done' : ''}`}>
+                          {solved && <Check size={10} strokeWidth={3} />}
+                        </span>
+                      </td>
+                      <td className="ip-cell-title">{q.title}</td>
+                      <td className="ip-col-hide ip-cell-topic">{topicLabel(q.topic)}</td>
+                      <td>
+                        <span className={`ip-type ${q.type}`}>
+                          {q.type === 'code' ? 'Coding' : 'MCQ'}
+                        </span>
+                      </td>
+                      <td>
+                        <span className={`ip-diff ${d.cls}`}>{d.label}</span>
+                      </td>
+                      <td className="ip-col-num">{q.xp || (q.type === 'code' ? 20 : 10)}</td>
+                      <td className="ip-col-act">
+                        <span className="ip-solve-link">
+                          {solved ? 'Review' : 'Solve'}
+                          <ChevronRight size={14} />
+                        </span>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+
+            {/* Mobile Problem List */}
+            <ul className="ip-mobile-list" aria-label="Interview problems">
               {pageItems.map((q) => {
                 const solved = completedSet.has(q.id);
                 const d = DIFF_META[q.level || 1] || DIFF_META[1];
+                const xpVal = q.xp || (q.type === 'code' ? 20 : 10);
                 return (
-                  <tr key={q.id} onClick={() => onSelectQuestion(q.id)}>
-                    <td className="ip-col-status">
-                      <span className={`ip-check ${solved ? 'done' : ''}`}>
-                        {solved && <Check size={10} strokeWidth={3} />}
-                      </span>
-                    </td>
-                    <td className="ip-cell-title">{q.title}</td>
-                    <td className="ip-col-hide ip-cell-topic">{topicLabel(q.topic)}</td>
-                    <td>
-                      <span className={`ip-type ${q.type}`}>
-                        {q.type === 'code' ? 'Coding' : 'MCQ'}
-                      </span>
-                    </td>
-                    <td>
-                      <span className={`ip-diff ${d.cls}`}>{d.label}</span>
-                    </td>
-                    <td className="ip-col-num">{q.xp || (q.type === 'code' ? 20 : 10)}</td>
-                    <td className="ip-col-act">
-                      <span className="ip-solve-link">
-                        {solved ? 'Review' : 'Solve'}
-                        <ChevronRight size={14} />
-                      </span>
-                    </td>
-                  </tr>
+                  <li
+                    key={q.id}
+                    className="ip-m-row"
+                    onClick={() => onSelectQuestion(q.id)}
+                  >
+                    <span className={`ip-check ${solved ? 'done' : ''}`}>
+                      {solved && <Check size={10} strokeWidth={3} />}
+                    </span>
+
+                    <div className="ip-m-body">
+                      <div className="ip-m-title">{q.title}</div>
+                      <div className="ip-m-meta">
+                        <span className={`ip-type ${q.type}`}>
+                          {q.type === 'code' ? 'Coding' : 'MCQ'}
+                        </span>
+                        <span className={`ip-diff ${d.cls}`}>{d.label}</span>
+                        <span className="ip-m-topic">{topicLabel(q.topic)}</span>
+                        <span className="ip-m-xp">+{xpVal} XP</span>
+                      </div>
+                    </div>
+
+                    <ChevronRight size={16} className="ip-m-chev" />
+                  </li>
                 );
               })}
-            </tbody>
-          </table>
+            </ul>
+          </>
         )}
 
         {/* Pagination */}

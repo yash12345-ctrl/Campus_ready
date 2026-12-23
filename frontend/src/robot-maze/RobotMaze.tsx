@@ -250,6 +250,7 @@ export const RobotMaze: React.FC<RobotMazeProps> = ({ onBack }) => {
   const [levelWon, setLevelWon] = useState(false);
   const [awardedXp, setAwardedXp] = useState<number>(0);
   const [showHint, setShowHint] = useState(false);
+  const [mobileView, setMobileView] = useState<'board' | 'code'>('board');
   const [status, setStatus] = useState<{ type: StatusKind; text: string }>({
     type: 'info',
     text: 'Print RIGHT, LEFT, UP, or DOWN to guide the robot to the flag.'
@@ -372,6 +373,10 @@ export const RobotMaze: React.FC<RobotMazeProps> = ({ onBack }) => {
 
   // Reset board & cancel stale requests whenever level changes
   useEffect(() => {
+    if (window.innerWidth <= 768) {
+      setMobileView('board');
+    }
+
     clearAnimation();
     abortPendingCompile('level-change');
     setCanRetry(false);
@@ -391,7 +396,11 @@ export const RobotMaze: React.FC<RobotMazeProps> = ({ onBack }) => {
       text: `Level ${level} · ${currentMeta.name}: Move from (1, 1) to (${goalPos[0]}, ${goalPos[1]}).`
     });
     return () => {
-      clearAnimation();
+      if (window.innerWidth <= 768) {
+      setMobileView('board');
+    }
+
+    clearAnimation();
       abortPendingCompile('level-change');
     };
   }, [level, currentMeta.name, goalPos]);
@@ -401,6 +410,10 @@ export const RobotMaze: React.FC<RobotMazeProps> = ({ onBack }) => {
   };
 
   const handleResetRobot = () => {
+    if (window.innerWidth <= 768) {
+      setMobileView('board');
+    }
+
     clearAnimation();
     setRobotPos([1, 1]);
     setFacing('RIGHT');
@@ -450,6 +463,10 @@ export const RobotMaze: React.FC<RobotMazeProps> = ({ onBack }) => {
   };
 
   const animateCommands = (cmds: string[], serverWon: boolean, xpEarned: number) => {
+    if (window.innerWidth <= 768) {
+      setMobileView('board');
+    }
+
     clearAnimation();
     setRobotPos([1, 1]);
     setFacing('RIGHT');
@@ -478,7 +495,11 @@ export const RobotMaze: React.FC<RobotMazeProps> = ({ onBack }) => {
 
     animRef.current = setInterval(() => {
       if (step >= cmds.length) {
-        clearAnimation();
+        if (window.innerWidth <= 768) {
+      setMobileView('board');
+    }
+
+    clearAnimation();
         const reachedGoal = r === goalPos[0] && c === goalPos[1];
         if (reachedGoal || serverWon) {
           setLevelWon(true);
@@ -504,7 +525,11 @@ export const RobotMaze: React.FC<RobotMazeProps> = ({ onBack }) => {
       setActiveStepIdx(step);
 
       if (rawCmd !== 'RIGHT' && rawCmd !== 'LEFT' && rawCmd !== 'UP' && rawCmd !== 'DOWN') {
-        clearAnimation();
+        if (window.innerWidth <= 768) {
+      setMobileView('board');
+    }
+
+    clearAnimation();
         setCrashed(true);
         setCrashStepIdx(step);
         setStatus({
@@ -528,7 +553,11 @@ export const RobotMaze: React.FC<RobotMazeProps> = ({ onBack }) => {
       const hitWall = outOfBounds || !allowedSet.has(`${nr},${nc}`);
 
       if (hitWall) {
-        clearAnimation();
+        if (window.innerWidth <= 768) {
+      setMobileView('board');
+    }
+
+    clearAnimation();
         setCrashed(true);
         setCrashStepIdx(step);
         setStatus({
@@ -609,6 +638,10 @@ export const RobotMaze: React.FC<RobotMazeProps> = ({ onBack }) => {
         text: 'No internet connection detected. Your code is safely auto-saved — reconnect and click Retry.'
       });
       return;
+    }
+
+    if (window.innerWidth <= 768) {
+      setMobileView('board');
     }
 
     clearAnimation();
@@ -768,6 +801,7 @@ export const RobotMaze: React.FC<RobotMazeProps> = ({ onBack }) => {
             <span className="rm-brand-meta">
               Level {level} · {currentMeta.name}
             </span>
+            <span className="rm-brand-meta-short">L{level}</span>
             <span className={`rm-diff-tag ${currentMeta.difficulty.toLowerCase()}`}>
               {currentMeta.difficulty}
             </span>
@@ -831,11 +865,48 @@ export const RobotMaze: React.FC<RobotMazeProps> = ({ onBack }) => {
               </button>
             ))}
           </div>
+
+          <select
+            className="rm-lang-select-mobile"
+            value={lang}
+            onChange={(e) => setLang(e.target.value as IdeLanguage)}
+            aria-label="Language"
+          >
+            {(['c', 'cpp', 'java', 'python'] as IdeLanguage[]).map((l) => (
+              <option key={l} value={l}>
+                {LANG_CONFIG[l].label}
+              </option>
+            ))}
+          </select>
         </div>
       </header>
 
+      {/* Mobile Board / Code Switcher (visible ≤ 768px) */}
+      <nav className="rm-mobile-tabs" aria-label="Maze workspace view">
+        <button
+          type="button"
+          className={`rm-mtab ${mobileView === 'board' ? 'active' : ''}`}
+          onClick={() => setMobileView('board')}
+        >
+          <Bot size={14} />
+          <span>Maze Grid</span>
+          {stepCount > 0 && <span className="rm-mtab-badge">{stepCount}/{optimalSteps}</span>}
+        </button>
+        <button
+          type="button"
+          className={`rm-mtab ${mobileView === 'code' ? 'active' : ''}`}
+          onClick={() => {
+            setMobileView('code');
+            window.setTimeout(() => window.dispatchEvent(new Event('resize')), 40);
+          }}
+        >
+          <Terminal size={14} />
+          <span>Code ({LANG_CONFIG[lang].label})</span>
+        </button>
+      </nav>
+
       {/* Main Split Arena */}
-      <div className="rm-arena">
+      <div className={`rm-arena rm-mview-${mobileView}`}>
         {/* LEFT PANE: Maze Board */}
         <section className="rm-board-pane">
           <div className="rm-hud">
@@ -1039,6 +1110,37 @@ export const RobotMaze: React.FC<RobotMazeProps> = ({ onBack }) => {
                 </div>
               </div>
             )}
+
+            {/* Mobile quick CTA right below board */}
+            <div className="rm-board-mobile-cta">
+              <button
+                type="button"
+                className="rm-secondary-btn"
+                onClick={() => {
+                  setMobileView('code');
+                  window.setTimeout(() => window.dispatchEvent(new Event('resize')), 40);
+                }}
+              >
+                <Terminal size={14} />
+                <span>Edit Code</span>
+              </button>
+              {isAnimating ? (
+                <button type="button" className="rm-run-btn stop" onClick={clearAnimation}>
+                  <Square size={13} fill="currentColor" />
+                  <span>Stop</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className={`rm-run-btn ${cooldownSec > 0 ? 'cooldown' : ''}`}
+                  onClick={handleRun}
+                  disabled={compiling || cooldownSec > 0 || netQuality === 'offline'}
+                >
+                  <Play size={13} fill="currentColor" />
+                  <span>{compiling ? 'Running…' : cooldownSec > 0 ? `Wait ${cooldownSec}s` : 'Run Code'}</span>
+                </button>
+              )}
+            </div>
           </div>
         </section>
 

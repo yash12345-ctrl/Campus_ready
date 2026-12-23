@@ -10,3 +10,4 @@ export type {
   ViolationReason,
   ViolationEvent
 } from './ExamFullscreenPopup';
+export { DesktopRequiredModal } from './DesktopRequiredModal';

@@ -1,0 +1,225 @@
+/* ==========================================================================
+   Desktop Required Modal — Clean Mobile Notice for Coding Challenges
+   ========================================================================== */
+
+.drm-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(15, 23, 42, 0.56);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  font-family: var(--sans, 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif);
+  -webkit-font-smoothing: antialiased;
+  animation: drmFadeIn 0.18s ease-out;
+}
+
+.drm-card {
+  position: relative;
+  width: 100%;
+  max-width: 376px;
+  background: #ffffff;
+  border-radius: 24px;
+  border: 1px solid rgba(226, 232, 240, 0.9);
+  padding: 28px 22px 22px;
+  text-align: center;
+  box-shadow:
+    0 24px 60px -16px rgba(15, 23, 42, 0.35),
+    0 4px 12px -4px rgba(15, 23, 42, 0.1);
+  animation: drmPopIn 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.drm-close {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  border: none;
+  background: #f4f4f5;
+  color: #71717a;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.drm-close:hover,
+.drm-close:active {
+  background: #e4e4e7;
+  color: #18181b;
+}
+
+.drm-visual {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 16px;
+}
+
+.drm-icon-circle {
+  position: relative;
+  width: 68px;
+  height: 68px;
+  border-radius: 20px;
+  background: linear-gradient(145deg, #eff6ff 0%, #dbeafe 100%);
+  border: 1px solid #bfdbfe;
+  color: #2563eb;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 10px 24px -10px rgba(37, 99, 235, 0.35);
+}
+
+.drm-icon-badge {
+  position: absolute;
+  right: -5px;
+  bottom: -5px;
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  background: #2563eb;
+  color: #ffffff;
+  border: 2.5px solid #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 3px 8px rgba(37, 99, 235, 0.35);
+}
+
+.drm-question-pill {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  padding: 4px 11px;
+  margin-bottom: 10px;
+  border-radius: 999px;
+  background: #f4f4f5;
+  border: 1px solid #e4e4e7;
+  font-size: 12px;
+  font-weight: 600;
+  color: #3f3f46;
+}
+
+.drm-question-pill span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.drm-title {
+  margin: 0 0 8px;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  line-height: 1.25;
+  color: #0f172a;
+}
+
+.drm-desc {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: #64748b;
+}
+
+.drm-desc strong {
+  color: #1e293b;
+  font-weight: 600;
+}
+
+.drm-tip {
+  margin: 16px 0 20px;
+  padding: 11px 13px;
+  border-radius: 13px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  text-align: left;
+  font-size: 12px;
+  line-height: 1.45;
+  color: #475569;
+}
+
+.drm-tip-ico {
+  color: #2563eb;
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.drm-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.drm-btn-primary {
+  width: 100%;
+  height: 46px;
+  border-radius: 13px;
+  border: none;
+  background: linear-gradient(180deg, #3b82f6 0%, #2563eb 100%);
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 6px 16px -6px rgba(37, 99, 235, 0.55);
+  -webkit-tap-highlight-color: transparent;
+  transition: filter 0.14s ease, transform 0.12s ease;
+}
+
+.drm-btn-primary:active {
+  transform: scale(0.985);
+}
+
+.drm-btn-secondary {
+  width: 100%;
+  height: 44px;
+  border-radius: 13px;
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  color: #334155;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+
+.drm-btn-secondary:active {
+  background: #f8fafc;
+}
+
+.drm-check {
+  color: #16a34a;
+}
+
+@keyframes drmFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes drmPopIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}

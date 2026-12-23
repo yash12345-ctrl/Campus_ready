@@ -60,6 +60,7 @@ export const Contribute: React.FC<ContributeProps> = ({ topics }) => {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [expandedId, setExpandedId] = useState<number | null>(null);
+  const [mobileSection, setMobileSection] = useState<'form' | 'list'>('form');
 
   // Form state
   const [kind, setKind] = useState<ContribKind>('coding');
@@ -175,6 +176,9 @@ export const Contribute: React.FC<ContributeProps> = ({ topics }) => {
       setHint('');
       setSolution('');
       setFormSuccess('Submitted for faculty review! Once approved, you earn +25 XP.');
+      if (window.innerWidth <= 720) {
+        setMobileSection('list');
+      }
     } catch (err: any) {
       setFormErr(err?.message || 'Could not submit right now. Make sure the backend server is running.');
     } finally {
@@ -232,12 +236,14 @@ export const Contribute: React.FC<ContributeProps> = ({ topics }) => {
 
           <button
             type="button"
-            className="ct-btn ct-btn-secondary"
+            className="ct-btn ct-btn-secondary ct-refresh-btn"
             onClick={() => void loadContributions(true)}
             disabled={refreshing}
+            aria-label="Refresh contributions"
+            title="Refresh contributions"
           >
             <RefreshCw size={14} className={refreshing ? 'ct-spin' : ''} />
-            <span>Refresh</span>
+            <span className="ct-btn-label">Refresh</span>
           </button>
         </div>
 
@@ -261,8 +267,30 @@ export const Contribute: React.FC<ContributeProps> = ({ topics }) => {
         </div>
       </header>
 
+      {/* Mobile Switcher: New Submission vs Tracker */}
+      <div className="ct-mobile-tabs" role="tablist" aria-label="Contribute sections">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mobileSection === 'form'}
+          className={`ct-mtab ${mobileSection === 'form' ? 'active' : ''}`}
+          onClick={() => setMobileSection('form')}
+        >
+          New Submission
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mobileSection === 'list'}
+          className={`ct-mtab ${mobileSection === 'list' ? 'active' : ''}`}
+          onClick={() => setMobileSection('list')}
+        >
+          {canReview ? 'All Submissions' : 'My Submissions'} ({items.length})
+        </button>
+      </div>
+
       {/* Main Split Workspace */}
-      <div className="ct-workspace">
+      <div className={`ct-workspace ct-mview-${mobileSection}`}>
         {/* Left: Structured Contribution Form */}
         <form className="ct-card ct-form" onSubmit={handleSubmit}>
           <div className="ct-card-head">

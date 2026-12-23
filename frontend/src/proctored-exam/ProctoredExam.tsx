@@ -25,7 +25,11 @@ import {
   Monitor,
   Keyboard,
   Lock,
-  Send
+  Send,
+  ChevronLeft,
+  ChevronRight,
+  LayoutGrid,
+  X
 } from 'lucide-react';
 
 interface ProctoredExamProps {
@@ -75,6 +79,7 @@ export const ProctoredExam: React.FC<ProctoredExamProps> = ({ examId, onExit }) 
   // Live invigilator & submission states
   const [invigilatorMessage, setInvigilatorMessage] = useState<string | null>(null);
   const [showSubmitConfirm, setShowSubmitConfirm] = useState(false);
+  const [showPaletteSheet, setShowPaletteSheet] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [isSubmitted, setIsSubmitted] = useState(false);
   const [submissionNotice, setSubmissionNotice] = useState<string>(
@@ -329,21 +334,21 @@ export const ProctoredExam: React.FC<ProctoredExamProps> = ({ examId, onExit }) 
 
   if (isSubmitted) {
     return (
-      <div style={{ maxWidth: '560px', margin: '72px auto', padding: '0 16px' }}>
-        <div className="card" style={{ textAlign: 'center', padding: '40px' }}>
+      <div className="pe-submitted-wrap">
+        <div className="card pe-submitted-card">
           {wasTerminated ? (
-            <ShieldAlert size={56} color="var(--bad)" style={{ margin: '0 auto 16px' }} />
+            <ShieldAlert size={52} color="var(--bad)" className="pe-submitted-icon" />
           ) : (
-            <CheckCircle size={56} color="var(--ok)" style={{ margin: '0 auto 16px' }} />
+            <CheckCircle size={52} color="var(--ok)" className="pe-submitted-icon" />
           )}
-          <h1 style={{ marginBottom: '8px' }}>
+          <h1 className="pe-submitted-title">
             {wasTerminated ? 'Exam Terminated & Submitted' : 'Exam Submitted!'}
           </h1>
-          <p style={{ color: 'var(--muted)', fontSize: '15px', lineHeight: 1.55 }}>
+          <p className="pe-submitted-desc">
             {submissionNotice}
           </p>
           {finalScore !== null && (
-            <div style={{ fontSize: '20px', fontWeight: 700, margin: '18px 0', color: 'var(--brand)' }}>
+            <div className="pe-submitted-score">
               Final Score: {finalScore}
             </div>
           )}
@@ -362,7 +367,7 @@ export const ProctoredExam: React.FC<ProctoredExamProps> = ({ examId, onExit }) 
               </ul>
             </div>
           )}
-          <button className="btn btn-brand" onClick={onExit} style={{ marginTop: '16px' }}>
+          <button className="btn btn-brand pe-submitted-btn" onClick={onExit}>
             Return to Dashboard
           </button>
         </div>
@@ -372,15 +377,19 @@ export const ProctoredExam: React.FC<ProctoredExamProps> = ({ examId, onExit }) 
 
   if (inGate) {
     return (
-      <div style={{ maxWidth: '680px', margin: '40px auto', padding: '0 16px' }}>
-        <div className="card">
-          <div className="row" style={{ gap: '10px', color: 'var(--brand)', marginBottom: '8px' }}>
-            <ShieldCheck size={28} />
-            <h1 style={{ margin: 0, fontSize: '24px' }}>Protected Exam Verification Gate</h1>
+      <div className="pe-gate-wrap">
+        <div className="card pe-gate-card">
+          <div className="pe-gate-head">
+            <span className="pe-gate-icon">
+              <ShieldCheck size={24} />
+            </span>
+            <div>
+              <h1 className="pe-gate-title">Protected Exam Verification</h1>
+              <p className="pe-gate-sub">
+                Browser lockdown activates automatically once you begin. You can only leave via <b>Exit Exam</b> or <b>Finish Exam</b>.
+              </p>
+            </div>
           </div>
-          <p style={{ color: 'var(--muted)', fontSize: '14px', margin: 0 }}>
-            Zero-install browser lockdown will activate automatically once you start. You can only leave by clicking <b>Exit Exam</b> or <b>Finish Exam</b>.
-          </p>
 
           {/* Pre-flight Environment Check */}
           <div className="pe-preflight-grid">
@@ -414,50 +423,50 @@ export const ProctoredExam: React.FC<ProctoredExamProps> = ({ examId, onExit }) 
             </div>
           </div>
 
-          <div style={{ background: '#f8fafc', padding: '16px', borderRadius: '8px', border: '1px solid var(--line)', margin: '18px 0' }}>
-            <h4 style={{ margin: '0 0 8px' }}>Anti-Cheating Rules:</h4>
-            <ul style={{ margin: 0, paddingLeft: '20px', fontSize: '13px', color: 'var(--ink-2)', lineHeight: 1.65 }}>
+          <div className="pe-rules-box">
+            <h4>Anti-Cheating Rules</h4>
+            <ul>
               <li>Full-screen and keyboard lockdown stay active until you press <b>Exit Exam</b> or <b>Finish Exam</b>.</li>
-              <li>Switching tabs, switching apps (Alt+Tab), opening another exam tab, exiting fullscreen, or opening DevTools immediately locks the screen and logs a violation.</li>
+              <li>Switching tabs, switching apps, opening another exam tab, exiting fullscreen, or opening DevTools immediately locks the screen and logs a violation.</li>
               <li>Copy, paste, cut, drag-and-drop, right-click, PrintScreen, and browser back navigation are blocked.</li>
               <li>Exceeding the warning limit will <b>automatically terminate and submit</b> your exam.</li>
             </ul>
           </div>
 
-          {error && <div className="login-error" style={{ marginBottom: '16px' }}>{error}</div>}
+          {error && <div className="pe-gate-error" role="alert">{error}</div>}
 
-          <div style={{ marginBottom: '16px' }}>
-            <label htmlFor="code">Access Code (Announced by Invigilator, if required)</label>
+          <div className="pe-code-field">
+            <label htmlFor="code">Access Code (if announced by invigilator)</label>
             <input
               id="code"
-              placeholder="e.g. 1234 or leave empty if none"
+              className="pe-code-input"
+              placeholder="e.g. 1234 or leave empty"
               value={accessCode}
               onChange={(e) => setAccessCode(e.target.value)}
             />
           </div>
 
-          <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', margin: '16px 0' }}>
+          <label className="pe-agree-label">
             <input
               type="checkbox"
-              style={{ width: 'auto' }}
               checked={agreed}
               onChange={(e) => setAgreed(e.target.checked)}
             />
-            <span style={{ fontSize: '13px' }}>
+            <span>
               I agree to abide by the academic honor code and understand that violations are logged and auto-submit my exam.
             </span>
           </label>
 
-          <div className="row" style={{ gap: '12px' }}>
+          <div className="pe-gate-actions">
             <button
-              className="btn btn-brand"
+              className="btn btn-brand pe-start-btn"
               disabled={!agreed || starting || devtoolsOpen}
               onClick={handleStartExam}
             >
-              {starting ? 'Locking Environment...' : 'Begin Protected Exam'}
+              {starting ? 'Locking Environment…' : 'Begin Protected Exam'}
             </button>
-            <button className="btn btn-ghost" onClick={onExit}>
-              Cancel & Exit
+            <button className="btn btn-ghost pe-cancel-btn" onClick={onExit}>
+              Cancel &amp; Exit
             </button>
           </div>
         </div>
@@ -473,9 +482,55 @@ export const ProctoredExam: React.FC<ProctoredExamProps> = ({ examId, onExit }) 
       answers[quest.id] !== undefined ||
       (codeAnswers[quest.id] && codeAnswers[quest.id].trim().length > 0)
   ).length;
+  const isLastQuestion = currentIdx >= questions.length - 1;
+
+  const renderPaletteGrid = (closeOnPick = false) => (
+    <>
+      <div className="pe-palette-grid">
+        {questions.map((quest, i) => {
+          const isAnswered =
+            answers[quest.id] !== undefined ||
+            (codeAnswers[quest.id] && codeAnswers[quest.id].trim().length > 0);
+          let btnClass = 'exam-palette-btn';
+          if (i === currentIdx) btnClass += ' active';
+          else if (isAnswered) btnClass += ' answered';
+
+          return (
+            <button
+              key={quest.id}
+              type="button"
+              className={btnClass}
+              onClick={() => {
+                setCurrentIdx(i);
+                if (closeOnPick) setShowPaletteSheet(false);
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+            >
+              {i + 1}
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="pe-palette-legend">
+        <div className="pe-legend-item">
+          <span className="pe-legend-swatch answered" />
+          <span>Answered ({answeredCount})</span>
+        </div>
+        <div className="pe-legend-item">
+          <span className="pe-legend-swatch current" />
+          <span>Current</span>
+        </div>
+        <div className="pe-legend-item">
+          <span className="pe-legend-swatch pending" />
+          <span>Unanswered ({Math.max(0, questions.length - answeredCount)})</span>
+        </div>
+      </div>
+    </>
+  );
 
   return (
-    <div>
+    <div className="pe-room-page">
       {/* Unified Zero-Install Fullscreen & Anti-Cheat Guard */}
       <ExamFullscreenPopup
         active={!inGate && !isSubmitted}
@@ -495,14 +550,14 @@ export const ProctoredExam: React.FC<ProctoredExamProps> = ({ examId, onExit }) 
 
       {/* Finish Exam Confirmation Modal */}
       {showSubmitConfirm && (
-        <div className="penalty-overlay">
-          <div className="card" style={{ maxWidth: '440px', width: '100%', textAlign: 'center' }}>
-            <Send size={36} color="var(--brand)" style={{ margin: '0 auto 12px' }} />
-            <h2 style={{ margin: '0 0 8px' }}>Submit Exam?</h2>
-            <p style={{ color: 'var(--muted)', fontSize: '14px', margin: '0 0 18px' }}>
+        <div className="penalty-overlay" onClick={() => !submitting && setShowSubmitConfirm(false)}>
+          <div className="card pe-confirm-card" onClick={(e) => e.stopPropagation()}>
+            <Send size={34} color="var(--brand)" className="pe-confirm-icon" />
+            <h2 className="pe-confirm-title">Submit Exam?</h2>
+            <p className="pe-confirm-desc">
               You have answered <b>{answeredCount}</b> of <b>{questions.length}</b> questions. Once submitted, you cannot return to the exam.
             </p>
-            <div className="row" style={{ justifyContent: 'center', gap: '10px' }}>
+            <div className="pe-confirm-actions">
               <button
                 className="btn btn-ghost"
                 disabled={submitting}
@@ -515,8 +570,40 @@ export const ProctoredExam: React.FC<ProctoredExamProps> = ({ examId, onExit }) 
                 disabled={submitting}
                 onClick={() => void handleSubmitExam('normal')}
               >
-                {submitting ? 'Submitting...' : 'Confirm & Submit'}
+                {submitting ? 'Submitting…' : 'Confirm & Submit'}
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Mobile Question Palette Bottom Sheet */}
+      {showPaletteSheet && (
+        <div className="pe-sheet-backdrop" onClick={() => setShowPaletteSheet(false)}>
+          <div
+            className="pe-sheet"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Question Palette"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="pe-sheet-handle" aria-hidden="true" />
+            <div className="pe-sheet-head">
+              <div>
+                <h3>Question Palette</h3>
+                <p>{answeredCount} of {questions.length} answered</p>
+              </div>
+              <button
+                type="button"
+                className="pe-sheet-close"
+                onClick={() => setShowPaletteSheet(false)}
+                aria-label="Close palette"
+              >
+                <X size={18} />
+              </button>
+            </div>
+            <div className="pe-sheet-body">
+              {renderPaletteGrid(true)}
             </div>
           </div>
         </div>
@@ -524,64 +611,77 @@ export const ProctoredExam: React.FC<ProctoredExamProps> = ({ examId, onExit }) 
 
       {/* Exam Header */}
       <header className="exam-room-header">
-        <div className="row" style={{ gap: '10px' }}>
-          <span style={{ fontWeight: 700, fontSize: '16px' }}>{examTitle}</span>
-          <span className="tag" style={{ background: 'rgba(255,255,255,0.15)', color: '#fff' }}>
-            Question {currentIdx + 1} of {questions.length}
+        <div className="pe-header-left">
+          <span className="pe-header-title" title={examTitle}>{examTitle}</span>
+          <span className="tag pe-header-qpill">
+            Q {currentIdx + 1}/{questions.length}
           </span>
         </div>
 
-        <div className="row" style={{ gap: '14px' }}>
-          <span className="chip" style={{ color: flagsCount > 0 ? '#ef4444' : '#94a3b8', background: flagsCount > 0 ? 'rgba(239, 68, 68, 0.2)' : 'rgba(255,255,255,0.08)' }}>
-            <AlertTriangle size={14} /> Warnings: {flagsCount}/{securityConfig.maxViolations}
+        <div className="pe-header-right">
+          <span
+            className={`chip pe-warn-chip ${flagsCount > 0 ? 'has-flags' : ''}`}
+            title={`Warnings: ${flagsCount} of ${securityConfig.maxViolations}`}
+          >
+            <AlertTriangle size={14} />
+            <span className="pe-warn-label">Warnings: </span>
+            <span>{flagsCount}/{securityConfig.maxViolations}</span>
           </span>
-          <span className="chip" style={{ color: timeLeft < 300 ? '#ef4444' : '#f59e0b', fontWeight: 700 }}>
-            <Timer size={14} /> {String(mins).padStart(2, '0')}:{String(secs).padStart(2, '0')}
+          <span className={`chip pe-timer-chip ${timeLeft < 300 ? 'urgent' : ''}`}>
+            <Timer size={14} />
+            <span>{String(mins).padStart(2, '0')}:{String(secs).padStart(2, '0')}</span>
           </span>
           <button
-            className="btn btn-accent btn-sm"
+            className="btn btn-accent btn-sm pe-finish-btn"
             disabled={submitting}
             onClick={() => setShowSubmitConfirm(true)}
           >
-            Finish Exam
+            <span className="pe-finish-full">Finish Exam</span>
+            <span className="pe-finish-short">Finish</span>
           </button>
         </div>
       </header>
 
       {/* Main Room Layout */}
-      <main style={{ maxWidth: '1200px', margin: '20px auto', padding: '0 16px', display: 'grid', gridTemplateColumns: 'minmax(0, 3fr) 280px', gap: '20px' }}>
+      <main className="pe-room-main">
         {/* Left: Question Box */}
-        <div className="card">
-          <div className="row spread" style={{ marginBottom: '12px' }}>
-            <span className="tag tag-brand">{q?.type?.toUpperCase()}</span>
-            <span style={{ fontSize: '13px', color: 'var(--muted)', fontWeight: 600 }}>ID: {q?.id}</span>
+        <div className="card pe-question-card">
+          <div className="pe-question-meta">
+            <div className="pe-question-meta-left">
+              <span className="pe-question-index">Question {currentIdx + 1} of {questions.length}</span>
+              <span className="tag tag-brand">{q?.type?.toUpperCase()}</span>
+            </div>
+            <span className="pe-question-id">ID: {q?.id}</span>
           </div>
 
-          <h2 style={{ fontSize: '20px', margin: '6px 0 12px' }}>{q?.title}</h2>
-          <p style={{ fontSize: '15px', color: 'var(--ink-2)', lineHeight: 1.6 }}>{q?.statement || q?.q}</p>
+          <h2 className="pe-question-title">{q?.title}</h2>
+          <p className="pe-question-body">{q?.statement || q?.q}</p>
 
           {q?.type === 'mcq' && q?.code && (
             <pre className="mcq-code-snippet"><code>{q.code}</code></pre>
           )}
 
           {q?.type === 'mcq' && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginTop: '20px' }}>
+            <div className="pe-mcq-options">
               {q?.options?.map((opt: string, i: number) => (
                 <button
                   key={i}
-                  className={`mcq-option-btn ${answers[q.id] === i ? 'selected' : ''}`}
+                  type="button"
+                  className={`mcq-option-btn pe-mcq-opt ${answers[q.id] === i ? 'selected' : ''}`}
                   onClick={() => handleSaveAnswer(q.id, i)}
                 >
-                  <b>{String.fromCharCode(65 + i)}.</b> {opt}
+                  <span className="pe-opt-letter">{String.fromCharCode(65 + i)}</span>
+                  <span className="pe-opt-text">{opt}</span>
                 </button>
               ))}
             </div>
           )}
 
           {q?.type === 'code' && (
-            <div style={{ marginTop: '20px' }}>
-              <label>Your Code Solution</label>
+            <div className="pe-code-wrap">
+              <label htmlFor={`code-${q.id}`}>Your Code Solution</label>
               <textarea
+                id={`code-${q.id}`}
                 className="code-editor-area"
                 rows={12}
                 value={codeAnswers[q.id] || q.code || ''}
@@ -603,7 +703,7 @@ export const ProctoredExam: React.FC<ProctoredExamProps> = ({ examId, onExit }) 
             </div>
           )}
 
-          <div className="row spread" style={{ marginTop: '24px' }}>
+          <div className="pe-question-nav">
             <button
               className="btn btn-ghost"
               disabled={currentIdx === 0}
@@ -613,7 +713,7 @@ export const ProctoredExam: React.FC<ProctoredExamProps> = ({ examId, onExit }) 
             </button>
             <button
               className="btn btn-brand"
-              disabled={currentIdx === questions.length - 1}
+              disabled={isLastQuestion}
               onClick={() => setCurrentIdx((prev) => prev + 1)}
             >
               Next Question <ArrowRight size={16} />
@@ -621,42 +721,63 @@ export const ProctoredExam: React.FC<ProctoredExamProps> = ({ examId, onExit }) 
           </div>
         </div>
 
-        {/* Right: Question Palette */}
-        <div className="card" style={{ height: 'fit-content' }}>
-          <h4 style={{ margin: '0 0 12px' }}>Question Palette</h4>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '8px' }}>
-            {questions.map((quest, i) => {
-              const isAnswered =
-                answers[quest.id] !== undefined ||
-                (codeAnswers[quest.id] && codeAnswers[quest.id].trim().length > 0);
-              let btnClass = 'exam-palette-btn';
-              if (i === currentIdx) btnClass += ' active';
-              else if (isAnswered) btnClass += ' answered';
-
-              return (
-                <button
-                  key={quest.id}
-                  className={btnClass}
-                  onClick={() => setCurrentIdx(i)}
-                >
-                  {i + 1}
-                </button>
-              );
-            })}
-          </div>
-
-          <div style={{ marginTop: '20px', paddingTop: '16px', borderTop: '1px solid var(--line)', fontSize: '12px', color: 'var(--muted)' }}>
-            <div className="row" style={{ gap: '6px', marginBottom: '6px' }}>
-              <div style={{ width: '12px', height: '12px', background: 'var(--ok-soft)', border: '1px solid var(--ok)', borderRadius: '3px' }}></div>
-              <span>Answered ({answeredCount})</span>
-            </div>
-            <div className="row" style={{ gap: '6px' }}>
-              <div style={{ width: '12px', height: '12px', background: 'var(--brand)', borderRadius: '3px' }}></div>
-              <span>Current</span>
-            </div>
-          </div>
-        </div>
+        {/* Right: Desktop Question Palette */}
+        <aside className="card pe-palette-card">
+          <h4 className="pe-palette-heading">Question Palette</h4>
+          {renderPaletteGrid(false)}
+        </aside>
       </main>
+
+      {/* Mobile Sticky Bottom Question Navigation Bar */}
+      <nav className="pe-mobile-nav" aria-label="Exam question navigation">
+        <button
+          type="button"
+          className="pe-mnav-btn"
+          disabled={currentIdx === 0}
+          onClick={() => {
+            setCurrentIdx((prev) => prev - 1);
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+        >
+          <ChevronLeft size={18} />
+          <span>Prev</span>
+        </button>
+
+        <button
+          type="button"
+          className="pe-mnav-palette"
+          onClick={() => setShowPaletteSheet(true)}
+          aria-expanded={showPaletteSheet}
+        >
+          <LayoutGrid size={16} />
+          <span>{currentIdx + 1} / {questions.length}</span>
+          <span className="pe-mnav-count">· {answeredCount} done</span>
+        </button>
+
+        {isLastQuestion ? (
+          <button
+            type="button"
+            className="pe-mnav-btn primary"
+            disabled={submitting}
+            onClick={() => setShowSubmitConfirm(true)}
+          >
+            <span>Finish</span>
+            <Send size={15} />
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="pe-mnav-btn primary"
+            onClick={() => {
+              setCurrentIdx((prev) => prev + 1);
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+          >
+            <span>Next</span>
+            <ChevronRight size={18} />
+          </button>
+        )}
+      </nav>
     </div>
   );
 };

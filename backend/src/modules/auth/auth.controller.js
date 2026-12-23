@@ -22,6 +22,15 @@ async function register(req, res) {
   }
 }
 
+async function refresh(req, res) {
+  try {
+    const result = await authService.refreshSession(req.user.id);
+    res.json(result);
+  } catch (err) {
+    res.status(err.status || 500).json({ error: err.message });
+  }
+}
+
 async function changePassword(req, res) {
   try {
     const { current_password, new_password } = req.body || {};
@@ -84,6 +93,7 @@ async function forgotPasswordReset(req, res) {
 module.exports = {
   login,
   register,
+  refresh,
   changePassword,
   getMe,
   updateProfile,

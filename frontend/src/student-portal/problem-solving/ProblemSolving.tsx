@@ -69,6 +69,15 @@ export const ProblemSolving: React.FC<ProblemSolvingProps> = ({
   const splitRef = useRef<HTMLDivElement | null>(null);
   const [leftPct, setLeftPct] = useState<number>(38);
   const [isDraggingSplit, setIsDraggingSplit] = useState(false);
+  const [isMobile, setIsMobile] = useState<boolean>(
+    () => typeof window !== 'undefined' && window.innerWidth <= 768
+  );
+
+  useEffect(() => {
+    const onResize = () => setIsMobile(window.innerWidth <= 768);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
 
   useEffect(() => {
     if (propQuestions && propQuestions.length > 0) {
@@ -131,20 +140,26 @@ export const ProblemSolving: React.FC<ProblemSolvingProps> = ({
     };
   }, [isDraggingSplit]);
 
-  // Determine the next question (prefer same topic, then fall back to overall list)
+  // Determine the next question (prefer same topic, then fall back to overall list).
+  // On mobile while doing MCQs, skip coding questions so Next Question advances directly to the next MCQ.
   const nextQuestion = useMemo<Question | null>(() => {
     if (!question || bankItems.length <= 1) return null;
-    const sameTopic = bankItems.filter((q) => q.topic === question.topic);
+    const eligible =
+      isMobile && question.type === 'mcq'
+        ? bankItems.filter((q) => q.type === 'mcq')
+        : bankItems;
+
+    const sameTopic = eligible.filter((q) => q.topic === question.topic);
     const topicIdx = sameTopic.findIndex((q) => q.id === question.id);
     if (topicIdx >= 0 && topicIdx + 1 < sameTopic.length) {
       return sameTopic[topicIdx + 1];
     }
-    const globalIdx = bankItems.findIndex((q) => q.id === question.id);
-    if (globalIdx >= 0 && globalIdx + 1 < bankItems.length) {
-      return bankItems[globalIdx + 1];
+    const globalIdx = eligible.findIndex((q) => q.id === question.id);
+    if (globalIdx >= 0 && globalIdx + 1 < eligible.length) {
+      return eligible[globalIdx + 1];
     }
     return null;
-  }, [question, bankItems]);
+  }, [question, bankItems, isMobile]);
 
   const handleMcqSubmit = async () => {
     if (selectedOption === null) return;

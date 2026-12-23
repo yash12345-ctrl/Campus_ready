@@ -3,6 +3,7 @@ import './Discuss.css';
 import { apiRequest } from '../../api/client';
 import { Topic } from '../../types';
 import {
+  ArrowLeft,
   ArrowUp,
   MessageSquare,
   Pin,
@@ -93,6 +94,7 @@ const initials = (name: string) => {
 export const Discuss: React.FC<DiscussProps> = ({ topics, onSelectTopic }) => {
   const [threads, setThreads] = useState<DiscussionSummary[]>([]);
   const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [mobileDetailOpen, setMobileDetailOpen] = useState(false);
   const [detail, setDetail] = useState<DiscussionDetail | null>(null);
 
   const [loadingList, setLoadingList] = useState(true);
@@ -170,6 +172,18 @@ export const Discuss: React.FC<DiscussProps> = ({ topics, onSelectTopic }) => {
     }
   }, [selectedId, loadDetail]);
 
+  useEffect(() => {
+    if (!mobileDetailOpen) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setMobileDetailOpen(false);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = prev;
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [mobileDetailOpen]);
+
   const visibleThreads = useMemo(() => {
     const q = search.trim().toLowerCase();
     const list = threads.filter((t) => {
@@ -237,6 +251,7 @@ export const Discuss: React.FC<DiscussProps> = ({ topics, onSelectTopic }) => {
       setThreads((prev) => [created, ...prev]);
       setSelectedId(created.id);
       setDetail(created);
+      setMobileDetailOpen(true);
       setNewTitle('');
       setNewBody('');
       setNewTopicId('');
@@ -284,6 +299,7 @@ export const Discuss: React.FC<DiscussProps> = ({ topics, onSelectTopic }) => {
         setSelectedId((curr) => (curr === id ? next[0]?.id ?? null : curr));
         return next;
       });
+      setMobileDetailOpen(false);
     } catch (err: any) {
       setError(err?.message || 'Failed to delete discussion.');
     }
@@ -325,12 +341,14 @@ export const Discuss: React.FC<DiscussProps> = ({ topics, onSelectTopic }) => {
           <div className="ds-header-actions">
             <button
               type="button"
-              className="ds-btn ds-btn-secondary"
+              className="ds-btn ds-btn-secondary ds-refresh-btn"
               onClick={() => void loadList(true)}
               disabled={refreshing}
+              aria-label="Refresh discussions"
+              title="Refresh discussions"
             >
               <RefreshCw size={14} className={refreshing ? 'ds-spin' : ''} />
-              <span>Refresh</span>
+              <span className="ds-btn-label">Refresh</span>
             </button>
             <button
               type="button"
@@ -341,7 +359,8 @@ export const Discuss: React.FC<DiscussProps> = ({ topics, onSelectTopic }) => {
               }}
             >
               <Plus size={15} />
-              <span>New discussion</span>
+              <span className="ds-new-full">New discussion</span>
+              <span className="ds-new-short">New post</span>
             </button>
           </div>
         </div>
@@ -510,7 +529,10 @@ export const Discuss: React.FC<DiscussProps> = ({ topics, onSelectTopic }) => {
                   <li
                     key={t.id}
                     className={`ds-thread-item ${isSelected ? 'active' : ''}`}
-                    onClick={() => setSelectedId(t.id)}
+                    onClick={() => {
+                      setSelectedId(t.id);
+                      setMobileDetailOpen(true);
+                    }}
                   >
                     <button
                       type="button"
@@ -556,158 +578,205 @@ export const Discuss: React.FC<DiscussProps> = ({ topics, onSelectTopic }) => {
           )}
         </section>
 
-        {/* Right: Active Thread & Replies */}
-        <section className="ds-detail-panel" aria-label="Selected discussion">
-          {loadingDetail ? (
-            <div className="ds-empty">Loading thread...</div>
-          ) : !detail ? (
-            <div className="ds-empty">
-              <MessageSquare size={24} />
-              <p>Select a discussion thread to read replies and join the conversation.</p>
-            </div>
-          ) : (
-            <>
-              <div className="ds-detail-head">
-                <div className="ds-detail-tags">
-                  {detail.pinned && (
-                    <span className="ds-pin-tag">
-                      <Pin size={10} /> Pinned
-                    </span>
-                  )}
-                  <span className="ds-cat-tag">{CAT_LABEL[detail.category] || detail.category}</span>
-                  {detail.topic_id && (
+        {/* Right: Active Thread & Replies (full-screen sheet on mobile/tablet) */}
+        <div
+          className={`ds-detail-backdrop ${mobileDetailOpen ? 'open' : ''}`}
+          onClick={() => setMobileDetailOpen(false)}
+        >
+          <section
+            className="ds-detail-panel"
+            aria-label="Selected discussion"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="ds-mobile-bar">
+              <button
+                type="button"
+                className="ds-mobile-back"
+                onClick={() => setMobileDetailOpen(false)}
+              >
+                <ArrowLeft size={16} />
+                <span>Discussions</span>
+              </button>
+              {detail && (
+                <div className="ds-detail-actions">
+                  <button
+                    type="button"
+                    className={`ds-vote-pill ${detail.upvoted ? 'upvoted' : ''}`}
+                    onClick={() => void handleToggleVote(detail.id)}
+                  >
+                    <ArrowUp size={13} strokeWidth={2.3} />
+                    <span>{detail.voteCount}</span>
+                  </button>
+                  {detail.canDelete && (
                     <button
                       type="button"
-                      className="ds-topic-link"
-                      onClick={() => detail.topic_id && onSelectTopic(detail.topic_id)}
+                      className="ds-del-btn"
+                      onClick={() => void handleDeleteThread(detail.id)}
+                      title="Delete discussion"
                     >
-                      Practice {topicLabel(detail.topic_id)} →
+                      <Trash2 size={14} />
                     </button>
                   )}
                 </div>
+              )}
+            </div>
 
-                <h2 className="ds-detail-title">{detail.title}</h2>
-
-                <div className="ds-detail-author-row">
-                  <div className="ds-author-chip">
-                    <span className={`ds-avatar ${detail.author.role === 'faculty' ? 'fac' : ''}`}>
-                      {initials(detail.author.name)}
-                    </span>
-                    <div>
-                      <span className="ds-author-name">
-                        {detail.author.name}
-                        {detail.author.role === 'faculty' && (
-                          <span className="ds-fac-tag">Faculty</span>
-                        )}
-                      </span>
-                      <span className="ds-author-time">
-                        {detail.author.reg_no} · {formatRelative(detail.created_at)}
-                      </span>
+            {loadingDetail ? (
+              <div className="ds-empty">Loading thread...</div>
+            ) : !detail ? (
+              <div className="ds-empty">
+                <MessageSquare size={24} />
+                <p>Select a discussion thread to read replies and join the conversation.</p>
+              </div>
+            ) : (
+              <>
+                <div className="ds-detail-scroll">
+                  <div className="ds-detail-head">
+                    <div className="ds-detail-tags">
+                      {detail.pinned && (
+                        <span className="ds-pin-tag">
+                          <Pin size={10} /> Pinned
+                        </span>
+                      )}
+                      <span className="ds-cat-tag">{CAT_LABEL[detail.category] || detail.category}</span>
+                      {detail.topic_id && (
+                        <button
+                          type="button"
+                          className="ds-topic-link"
+                          onClick={() => {
+                            setMobileDetailOpen(false);
+                            if (detail.topic_id) onSelectTopic(detail.topic_id);
+                          }}
+                        >
+                          Practice {topicLabel(detail.topic_id)} →
+                        </button>
+                      )}
                     </div>
+
+                    <h2 className="ds-detail-title">{detail.title}</h2>
+
+                    <div className="ds-detail-author-row">
+                      <div className="ds-author-chip">
+                        <span className={`ds-avatar ${detail.author.role === 'faculty' ? 'fac' : ''}`}>
+                          {initials(detail.author.name)}
+                        </span>
+                        <div>
+                          <span className="ds-author-name">
+                            {detail.author.name}
+                            {detail.author.role === 'faculty' && (
+                              <span className="ds-fac-tag">Faculty</span>
+                            )}
+                          </span>
+                          <span className="ds-author-time">
+                            {detail.author.reg_no} · {formatRelative(detail.created_at)}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="ds-detail-actions ds-desktop-actions">
+                        <button
+                          type="button"
+                          className={`ds-vote-pill ${detail.upvoted ? 'upvoted' : ''}`}
+                          onClick={() => void handleToggleVote(detail.id)}
+                        >
+                          <ArrowUp size={13} strokeWidth={2.3} />
+                          <span>{detail.voteCount}</span>
+                        </button>
+                        {detail.canDelete && (
+                          <button
+                            type="button"
+                            className="ds-del-btn"
+                            onClick={() => void handleDeleteThread(detail.id)}
+                            title="Delete discussion"
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="ds-detail-content">{detail.body}</div>
                   </div>
 
-                  <div className="ds-detail-actions">
-                    <button
-                      type="button"
-                      className={`ds-vote-pill ${detail.upvoted ? 'upvoted' : ''}`}
-                      onClick={() => void handleToggleVote(detail.id)}
-                    >
-                      <ArrowUp size={13} strokeWidth={2.3} />
-                      <span>{detail.voteCount}</span>
-                    </button>
-                    {detail.canDelete && (
-                      <button
-                        type="button"
-                        className="ds-del-btn"
-                        onClick={() => void handleDeleteThread(detail.id)}
-                        title="Delete discussion"
-                      >
-                        <Trash2 size={14} />
-                      </button>
+                  {/* Replies List */}
+                  <div className="ds-replies-section">
+                    <div className="ds-replies-head">
+                      {detail.replies.length}{' '}
+                      {detail.replies.length === 1 ? 'Reply' : 'Replies'}
+                    </div>
+
+                    {detail.replies.length === 0 ? (
+                      <p className="ds-no-replies">No replies yet. Be the first to respond below.</p>
+                    ) : (
+                      <ul className="ds-replies-list">
+                        {detail.replies.map((r) => (
+                          <li key={r.id} className="ds-reply-card">
+                            <div className="ds-reply-top">
+                              <div className="ds-author-chip sm">
+                                <span className={`ds-avatar sm ${r.author.role === 'faculty' ? 'fac' : ''}`}>
+                                  {initials(r.author.name)}
+                                </span>
+                                <span className="ds-author-name">
+                                  {r.author.name}
+                                  {r.author.role === 'faculty' && (
+                                    <span className="ds-fac-tag">Faculty</span>
+                                  )}
+                                </span>
+                                <span className="ds-reply-time">· {formatRelative(r.created_at)}</span>
+                              </div>
+
+                              {r.canDelete && (
+                                <button
+                                  type="button"
+                                  className="ds-del-btn sm"
+                                  onClick={() => void handleDeleteReply(detail.id, r.id)}
+                                  title="Delete reply"
+                                >
+                                  <Trash2 size={12} />
+                                </button>
+                              )}
+                            </div>
+                            <p className="ds-reply-body">{r.body}</p>
+                          </li>
+                        ))}
+                      </ul>
                     )}
                   </div>
                 </div>
 
-                <div className="ds-detail-content">{detail.body}</div>
-              </div>
-
-              {/* Replies List */}
-              <div className="ds-replies-section">
-                <div className="ds-replies-head">
-                  {detail.replies.length}{' '}
-                  {detail.replies.length === 1 ? 'Reply' : 'Replies'}
+                {/* Live Reply Composer */}
+                <div className="ds-reply-composer">
+                  <textarea
+                    className="ds-reply-input"
+                    rows={3}
+                    placeholder="Write a helpful reply... (Ctrl+Enter to post)"
+                    value={replyText}
+                    onChange={(e) => setReplyText(e.target.value)}
+                    onKeyDown={(e) => {
+                      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+                        e.preventDefault();
+                        void handlePostReply();
+                      }
+                    }}
+                  />
+                  {replyErr && <p className="ds-error-inline">{replyErr}</p>}
+                  <div className="ds-reply-foot">
+                    <span className="ds-reply-hint">Press Ctrl+Enter to submit</span>
+                    <button
+                      type="button"
+                      className="ds-btn ds-btn-primary sm"
+                      onClick={() => void handlePostReply()}
+                      disabled={postingReply || !replyText.trim()}
+                    >
+                      <Send size={13} />
+                      <span>{postingReply ? 'Posting...' : 'Post reply'}</span>
+                    </button>
+                  </div>
                 </div>
-
-                {detail.replies.length === 0 ? (
-                  <p className="ds-no-replies">No replies yet. Be the first to respond below.</p>
-                ) : (
-                  <ul className="ds-replies-list">
-                    {detail.replies.map((r) => (
-                      <li key={r.id} className="ds-reply-card">
-                        <div className="ds-reply-top">
-                          <div className="ds-author-chip sm">
-                            <span className={`ds-avatar sm ${r.author.role === 'faculty' ? 'fac' : ''}`}>
-                              {initials(r.author.name)}
-                            </span>
-                            <span className="ds-author-name">
-                              {r.author.name}
-                              {r.author.role === 'faculty' && (
-                                <span className="ds-fac-tag">Faculty</span>
-                              )}
-                            </span>
-                            <span className="ds-reply-time">· {formatRelative(r.created_at)}</span>
-                          </div>
-
-                          {r.canDelete && (
-                            <button
-                              type="button"
-                              className="ds-del-btn sm"
-                              onClick={() => void handleDeleteReply(detail.id, r.id)}
-                              title="Delete reply"
-                            >
-                              <Trash2 size={12} />
-                            </button>
-                          )}
-                        </div>
-                        <p className="ds-reply-body">{r.body}</p>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-
-              {/* Live Reply Composer */}
-              <div className="ds-reply-composer">
-                <textarea
-                  className="ds-reply-input"
-                  rows={3}
-                  placeholder="Write a helpful reply... (Ctrl+Enter to post)"
-                  value={replyText}
-                  onChange={(e) => setReplyText(e.target.value)}
-                  onKeyDown={(e) => {
-                    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
-                      e.preventDefault();
-                      void handlePostReply();
-                    }
-                  }}
-                />
-                {replyErr && <p className="ds-error-inline">{replyErr}</p>}
-                <div className="ds-reply-foot">
-                  <span className="ds-reply-hint">Press Ctrl+Enter to submit</span>
-                  <button
-                    type="button"
-                    className="ds-btn ds-btn-primary sm"
-                    onClick={() => void handlePostReply()}
-                    disabled={postingReply || !replyText.trim()}
-                  >
-                    <Send size={13} />
-                    <span>{postingReply ? 'Posting...' : 'Post reply'}</span>
-                  </button>
-                </div>
-              </div>
-            </>
-          )}
-        </section>
+              </>
+            )}
+          </section>
+        </div>
       </div>
     </div>
   );

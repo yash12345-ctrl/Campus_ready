@@ -449,12 +449,66 @@ body.efp-has-bar {
   background: #b91c1c;
 }
 
+@media (max-width: 640px) {
+  .efp-status-bar {
+    padding: 0 12px;
+    gap: 8px;
+    font-size: 12px;
+  }
+  .efp-status-left {
+    min-width: 0;
+    gap: 7px;
+  }
+  .efp-status-label {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .efp-status-sep,
+  .efp-status-type {
+    display: none;
+  }
+  .efp-status-right {
+    gap: 6px;
+    flex-shrink: 0;
+  }
+  .efp-strikes-pill {
+    padding: 3px 7px;
+    font-size: 11.5px;
+    white-space: nowrap;
+  }
+  .efp-status-exit {
+    padding: 0 8px;
+    font-size: 11.5px;
+    white-space: nowrap;
+  }
+  .efp-invigilator-banner {
+    top: 46px;
+    width: calc(100% - 24px);
+    padding: 10px 12px;
+    font-size: 12.5px;
+  }
+}
+
 @media (max-width: 480px) {
+  .efp-backdrop {
+    padding: 14px;
+  }
   .efp-card {
-    padding: 20px;
+    padding: 20px 18px;
+    border-radius: 16px;
+    max-height: 90dvh;
+    overflow-y: auto;
+  }
+  .efp-title {
+    font-size: 18px;
   }
   .efp-actions {
     flex-direction: column-reverse;
     align-items: stretch;
+  }
+  .efp-btn {
+    height: 44px;
+    border-radius: 10px;
   }
 }

@@ -20,7 +20,9 @@ import {
   FileCode2,
   Sparkles,
   ChevronDown,
-  X
+  X,
+  Code2,
+  MoreHorizontal
 } from 'lucide-react';
 import { IdeEditor, IdeEditorHandle } from '../../ide/IdeEditor';
 import { IdeTerminal, IdeTerminalHandle } from '../../ide/IdeTerminal';
@@ -138,6 +140,7 @@ const loadSnippets = (): SavedSnippet[] => {
 
 type OutputTab = 'terminal' | 'input' | 'problems';
 type LayoutMode = 'split' | 'stacked';
+type MobilePane = 'code' | 'output' | 'input' | 'problems';
 
 export const Playground: React.FC<PlaygroundProps> = ({ onBack }) => {
   const editorRef = useRef<IdeEditorHandle | null>(null);
@@ -152,6 +155,8 @@ export const Playground: React.FC<PlaygroundProps> = ({ onBack }) => {
   const [snippetTitle, setSnippetTitle] = useState('');
   const [showSnippets, setShowSnippets] = useState(false);
   const [showTemplates, setShowTemplates] = useState(false);
+  const [showMobileTools, setShowMobileTools] = useState(false);
+  const [mobilePane, setMobilePane] = useState<MobilePane>('code');
 
   const [theme, setTheme] = useState<'vs-dark' | 'light'>('vs-dark');
   const [layout, setLayout] = useState<LayoutMode>('split');
@@ -229,10 +234,21 @@ export const Playground: React.FC<PlaygroundProps> = ({ onBack }) => {
     setDrafts((prev) => ({ ...prev, [lang]: val }));
   };
 
+  const selectMobilePane = (pane: MobilePane) => {
+    setMobilePane(pane);
+    if (pane === 'output') setOutputTab('terminal');
+    else if (pane === 'input') setOutputTab('input');
+    else if (pane === 'problems') setOutputTab('problems');
+    // Ensure xterm / Monaco recalculate dimensions after becoming visible
+    window.setTimeout(() => window.dispatchEvent(new Event('resize')), 40);
+  };
+
   const handleRun = (stdinOverride?: string) => {
     setOutputTab('terminal');
+    setMobilePane('output');
     setDiagnostics([]);
     const inputToUse = stdinOverride !== undefined ? stdinOverride : customStdin.trim() ? customStdin : undefined;
+    window.setTimeout(() => window.dispatchEvent(new Event('resize')), 40);
     terminalRef.current?.run(lang, code, inputToUse);
   };
 
@@ -247,6 +263,8 @@ export const Playground: React.FC<PlaygroundProps> = ({ onBack }) => {
     }
     setActiveSnippetId(null);
     setShowTemplates(false);
+    setShowMobileTools(false);
+    setMobilePane('code');
   };
 
   const handleReset = () => {
@@ -310,6 +328,10 @@ export const Playground: React.FC<PlaygroundProps> = ({ onBack }) => {
     setCustomStdin(snip.stdin || '');
     setActiveSnippetId(snip.id);
     setSnippetTitle(snip.title);
+    if (window.innerWidth <= 768) {
+      setShowSnippets(false);
+      setMobilePane('code');
+    }
   };
 
   const handleDeleteSnippet = (id: string) => {
@@ -371,84 +393,111 @@ export const Playground: React.FC<PlaygroundProps> = ({ onBack }) => {
               </button>
             ))}
           </div>
+
+          <select
+            className="pg-lang-select-mobile"
+            value={lang}
+            onChange={(e) => setLang(e.target.value as IdeLanguage)}
+            aria-label="Programming language"
+          >
+            {(['c', 'cpp', 'java', 'python'] as IdeLanguage[]).map((key) => (
+              <option key={key} value={key}>
+                {LANG_META[key].label} · {LANG_META[key].file}
+              </option>
+            ))}
+          </select>
         </div>
 
         <div className="pg-header-right">
-          {/* Templates dropdown */}
-          <div className="pg-menu-anchor" ref={tplMenuRef}>
+          {/* Desktop Tools */}
+          <div className="pg-desktop-tools">
+            {/* Templates dropdown */}
+            <div className="pg-menu-anchor" ref={tplMenuRef}>
+              <button
+                type="button"
+                className={`pg-tool-btn ${showTemplates ? 'active' : ''}`}
+                onClick={() => setShowTemplates((v) => !v)}
+              >
+                <Sparkles size={14} />
+                <span>Templates</span>
+                <ChevronDown size={13} />
+              </button>
+
+              {showTemplates && (
+                <div className="pg-dropdown" role="menu">
+                  <div className="pg-dropdown-head">Starter Templates ({LANG_META[lang].label})</div>
+                  {TEMPLATES.map((tpl) => (
+                    <button
+                      key={tpl.id}
+                      type="button"
+                      className="pg-dropdown-item"
+                      onClick={() => handleApplyTemplate(tpl)}
+                    >
+                      <strong>{tpl.name}</strong>
+                      <span>{tpl.desc}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Snippets drawer toggle */}
             <button
               type="button"
-              className={`pg-tool-btn ${showTemplates ? 'active' : ''}`}
-              onClick={() => setShowTemplates((v) => !v)}
+              className={`pg-tool-btn ${showSnippets ? 'active' : ''}`}
+              onClick={() => setShowSnippets((v) => !v)}
+              title="Saved code snippets"
             >
-              <Sparkles size={14} />
-              <span>Templates</span>
-              <ChevronDown size={13} />
+              <Bookmark size={14} />
+              <span>Snippets</span>
+              {snippets.length > 0 && <span className="pg-count-pill">{snippets.length}</span>}
             </button>
 
-            {showTemplates && (
-              <div className="pg-dropdown" role="menu">
-                <div className="pg-dropdown-head">Starter Templates ({LANG_META[lang].label})</div>
-                {TEMPLATES.map((tpl) => (
-                  <button
-                    key={tpl.id}
-                    type="button"
-                    className="pg-dropdown-item"
-                    onClick={() => handleApplyTemplate(tpl)}
-                  >
-                    <strong>{tpl.name}</strong>
-                    <span>{tpl.desc}</span>
-                  </button>
-                ))}
-              </div>
-            )}
+            <span className="pg-sep" />
+
+            <button
+              type="button"
+              className="pg-icon-btn"
+              onClick={() => setLayout((l) => (l === 'split' ? 'stacked' : 'split'))}
+              title={layout === 'split' ? 'Switch to stacked layout' : 'Switch to side-by-side layout'}
+            >
+              {layout === 'split' ? <Rows2 size={15} /> : <Columns2 size={15} />}
+            </button>
+
+            <button
+              type="button"
+              className="pg-icon-btn"
+              onClick={() => setTheme((t) => (t === 'vs-dark' ? 'light' : 'vs-dark'))}
+              title="Toggle dark / light editor theme"
+            >
+              {theme === 'vs-dark' ? <Sun size={15} /> : <Moon size={15} />}
+            </button>
+
+            <button type="button" className="pg-icon-btn" onClick={handleCopy} title="Copy code">
+              {copied ? <Check size={15} color="#3fb950" /> : <Copy size={15} />}
+            </button>
+
+            <button type="button" className="pg-icon-btn" onClick={handleDownload} title={`Download ${LANG_META[lang].file}`}>
+              <Download size={15} />
+            </button>
+
+            <button type="button" className="pg-icon-btn" onClick={handleReset} title="Reset to Hello World">
+              <RotateCcw size={15} />
+            </button>
+
+            <span className="pg-sep" />
           </div>
 
-          {/* Snippets drawer toggle */}
+          {/* Mobile Tools Button */}
           <button
             type="button"
-            className={`pg-tool-btn ${showSnippets ? 'active' : ''}`}
-            onClick={() => setShowSnippets((v) => !v)}
-            title="Saved code snippets"
+            className={`pg-icon-btn pg-mobile-tools-btn ${showMobileTools ? 'active' : ''}`}
+            onClick={() => setShowMobileTools(true)}
+            aria-label="Playground tools"
+            title="Templates, snippets & actions"
           >
-            <Bookmark size={14} />
-            <span>Snippets</span>
-            {snippets.length > 0 && <span className="pg-count-pill">{snippets.length}</span>}
+            <MoreHorizontal size={17} />
           </button>
-
-          <span className="pg-sep" />
-
-          <button
-            type="button"
-            className="pg-icon-btn"
-            onClick={() => setLayout((l) => (l === 'split' ? 'stacked' : 'split'))}
-            title={layout === 'split' ? 'Switch to stacked layout' : 'Switch to side-by-side layout'}
-          >
-            {layout === 'split' ? <Rows2 size={15} /> : <Columns2 size={15} />}
-          </button>
-
-          <button
-            type="button"
-            className="pg-icon-btn"
-            onClick={() => setTheme((t) => (t === 'vs-dark' ? 'light' : 'vs-dark'))}
-            title="Toggle dark / light editor theme"
-          >
-            {theme === 'vs-dark' ? <Sun size={15} /> : <Moon size={15} />}
-          </button>
-
-          <button type="button" className="pg-icon-btn" onClick={handleCopy} title="Copy code">
-            {copied ? <Check size={15} color="#3fb950" /> : <Copy size={15} />}
-          </button>
-
-          <button type="button" className="pg-icon-btn" onClick={handleDownload} title={`Download ${LANG_META[lang].file}`}>
-            <Download size={15} />
-          </button>
-
-          <button type="button" className="pg-icon-btn" onClick={handleReset} title="Reset to Hello World">
-            <RotateCcw size={15} />
-          </button>
-
-          <span className="pg-sep" />
 
           {isBusy ? (
             <button type="button" className="pg-run-btn stop" onClick={handleStop}>
@@ -469,75 +518,120 @@ export const Playground: React.FC<PlaygroundProps> = ({ onBack }) => {
         </div>
       </header>
 
+      {/* Mobile Pane Switcher (visible ≤ 768px) */}
+      <nav className="pg-mobile-tabs" aria-label="Workspace view">
+        <button
+          type="button"
+          className={`pg-mtab ${mobilePane === 'code' ? 'active' : ''}`}
+          onClick={() => selectMobilePane('code')}
+        >
+          <Code2 size={14} />
+          <span>Code</span>
+        </button>
+        <button
+          type="button"
+          className={`pg-mtab ${mobilePane === 'output' ? 'active' : ''}`}
+          onClick={() => selectMobilePane('output')}
+        >
+          <TerminalIcon size={14} />
+          <span>Output</span>
+          <span className={`pg-status-dot ${statusDotClass}`} />
+        </button>
+        <button
+          type="button"
+          className={`pg-mtab ${mobilePane === 'input' ? 'active' : ''}`}
+          onClick={() => selectMobilePane('input')}
+        >
+          <ListChecks size={14} />
+          <span>Input</span>
+          {customStdin.trim().length > 0 && <span className="pg-dot-ind" />}
+        </button>
+        <button
+          type="button"
+          className={`pg-mtab ${mobilePane === 'problems' ? 'active' : ''}`}
+          onClick={() => selectMobilePane('problems')}
+        >
+          <AlertTriangle size={14} />
+          <span>Issues</span>
+          {diagnostics.length > 0 && <span className="pg-err-badge">{diagnostics.length}</span>}
+        </button>
+      </nav>
+
       {/* Main Workspace: Optional Snippets Drawer + Resizable Editor/Output Split */}
       <div className="pg-main">
         {showSnippets && (
-          <aside className="pg-snippets-drawer" aria-label="Saved snippets">
-            <div className="pg-drawer-head">
-              <span>Saved Snippets</span>
-              <button
-                type="button"
-                className="pg-drawer-close"
-                onClick={() => setShowSnippets(false)}
-                aria-label="Close snippets"
-              >
-                <X size={14} />
-              </button>
-            </div>
+          <div className="pg-snippets-backdrop" onClick={() => setShowSnippets(false)}>
+            <aside
+              className="pg-snippets-drawer"
+              aria-label="Saved snippets"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="pg-drawer-head">
+                <span>Saved Snippets</span>
+                <button
+                  type="button"
+                  className="pg-drawer-close"
+                  onClick={() => setShowSnippets(false)}
+                  aria-label="Close snippets"
+                >
+                  <X size={14} />
+                </button>
+              </div>
 
-            <div className="pg-snippet-save">
-              <input
-                type="text"
-                className="pg-snippet-input"
-                placeholder="Snippet title..."
-                value={snippetTitle}
-                onChange={(e) => setSnippetTitle(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') handleSaveSnippet();
-                }}
-              />
-              <button type="button" className="pg-snippet-add" onClick={handleSaveSnippet}>
-                {savedNotice ? <Check size={13} /> : <Plus size={13} />}
-                <span>{savedNotice ? 'Saved' : activeSnippetId ? 'Update' : 'Save'}</span>
-              </button>
-            </div>
+              <div className="pg-snippet-save">
+                <input
+                  type="text"
+                  className="pg-snippet-input"
+                  placeholder="Snippet title..."
+                  value={snippetTitle}
+                  onChange={(e) => setSnippetTitle(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') handleSaveSnippet();
+                  }}
+                />
+                <button type="button" className="pg-snippet-add" onClick={handleSaveSnippet}>
+                  {savedNotice ? <Check size={13} /> : <Plus size={13} />}
+                  <span>{savedNotice ? 'Saved' : activeSnippetId ? 'Update' : 'Save'}</span>
+                </button>
+              </div>
 
-            <div className="pg-snippet-list">
-              {snippets.length === 0 ? (
-                <p className="pg-snippet-empty">
-                  Save your favorite practice solutions or boilerplate snippets here for quick reuse.
-                </p>
-              ) : (
-                snippets.map((snip) => (
-                  <div
-                    key={snip.id}
-                    className={`pg-snippet-card ${activeSnippetId === snip.id ? 'active' : ''}`}
-                    onClick={() => handleLoadSnippet(snip)}
-                  >
-                    <div className="pg-snippet-top">
-                      <span className="pg-snippet-lang">{LANG_META[snip.lang].badge}</span>
-                      <strong className="pg-snippet-title">{snip.title}</strong>
-                      <button
-                        type="button"
-                        className="pg-snippet-del"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleDeleteSnippet(snip.id);
-                        }}
-                        title="Delete snippet"
-                      >
-                        <Trash2 size={12} />
-                      </button>
+              <div className="pg-snippet-list">
+                {snippets.length === 0 ? (
+                  <p className="pg-snippet-empty">
+                    Save your favorite practice solutions or boilerplate snippets here for quick reuse.
+                  </p>
+                ) : (
+                  snippets.map((snip) => (
+                    <div
+                      key={snip.id}
+                      className={`pg-snippet-card ${activeSnippetId === snip.id ? 'active' : ''}`}
+                      onClick={() => handleLoadSnippet(snip)}
+                    >
+                      <div className="pg-snippet-top">
+                        <span className="pg-snippet-lang">{LANG_META[snip.lang].badge}</span>
+                        <strong className="pg-snippet-title">{snip.title}</strong>
+                        <button
+                          type="button"
+                          className="pg-snippet-del"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleDeleteSnippet(snip.id);
+                          }}
+                          title="Delete snippet"
+                        >
+                          <Trash2 size={12} />
+                        </button>
+                      </div>
+                      <span className="pg-snippet-time">Updated {snip.updatedAt}</span>
                     </div>
-                    <span className="pg-snippet-time">Updated {snip.updatedAt}</span>
-                  </div>
-                ))
-              )}
-            </div>
-          </aside>
+                  ))
+                )}
+              </div>
+            </aside>
+          </div>
         )}
 
-        <div className={`pg-workspace ${layout}`} ref={bodyRef}>
+        <div className={`pg-workspace ${layout} pg-mpane-${mobilePane}`} ref={bodyRef}>
           {/* Code Editor Pane */}
           <section
             className="pg-editor-pane"
@@ -669,7 +763,10 @@ export const Playground: React.FC<PlaygroundProps> = ({ onBack }) => {
                         key={i}
                         type="button"
                         className="pg-diag-item"
-                        onClick={() => editorRef.current?.jumpToLine(d.line, d.column)}
+                        onClick={() => {
+                          selectMobilePane('code');
+                          window.setTimeout(() => editorRef.current?.jumpToLine(d.line, d.column), 60);
+                        }}
                       >
                         <AlertTriangle
                           size={14}
@@ -691,6 +788,119 @@ export const Playground: React.FC<PlaygroundProps> = ({ onBack }) => {
           </section>
         </div>
       </div>
+
+      {/* Mobile Tools Bottom Sheet */}
+      {showMobileTools && (
+        <div className="pg-sheet-backdrop" onClick={() => setShowMobileTools(false)}>
+          <div
+            className="pg-mobile-sheet"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Playground tools"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="pg-sheet-handle" aria-hidden="true" />
+            <div className="pg-sheet-head">
+              <span>Playground Tools · {LANG_META[lang].label}</span>
+              <button
+                type="button"
+                className="pg-drawer-close"
+                onClick={() => setShowMobileTools(false)}
+                aria-label="Close tools"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <div className="pg-sheet-body">
+              <div className="pg-sheet-section-title">Quick Actions</div>
+              <div className="pg-sheet-actions">
+                <button
+                  type="button"
+                  className="pg-sheet-act-btn"
+                  onClick={() => {
+                    setShowMobileTools(false);
+                    setShowSnippets(true);
+                  }}
+                >
+                  <Bookmark size={16} />
+                  <span>Snippets {snippets.length > 0 ? `(${snippets.length})` : ''}</span>
+                </button>
+                <button
+                  type="button"
+                  className="pg-sheet-act-btn"
+                  onClick={() => {
+                    void handleCopy();
+                    setShowMobileTools(false);
+                  }}
+                >
+                  {copied ? <Check size={16} color="#3fb950" /> : <Copy size={16} />}
+                  <span>{copied ? 'Copied' : 'Copy Code'}</span>
+                </button>
+                <button
+                  type="button"
+                  className="pg-sheet-act-btn"
+                  onClick={() => {
+                    handleDownload();
+                    setShowMobileTools(false);
+                  }}
+                >
+                  <Download size={16} />
+                  <span>Download</span>
+                </button>
+                <button
+                  type="button"
+                  className="pg-sheet-act-btn"
+                  onClick={() => {
+                    setTheme((t) => (t === 'vs-dark' ? 'light' : 'vs-dark'));
+                    setShowMobileTools(false);
+                  }}
+                >
+                  {theme === 'vs-dark' ? <Sun size={16} /> : <Moon size={16} />}
+                  <span>{theme === 'vs-dark' ? 'Light Theme' : 'Dark Theme'}</span>
+                </button>
+                <button
+                  type="button"
+                  className="pg-sheet-act-btn"
+                  onClick={() => {
+                    terminalRef.current?.clear();
+                    setShowMobileTools(false);
+                  }}
+                >
+                  <Trash2 size={16} />
+                  <span>Clear Output</span>
+                </button>
+                <button
+                  type="button"
+                  className="pg-sheet-act-btn danger"
+                  onClick={() => {
+                    handleReset();
+                    setShowMobileTools(false);
+                  }}
+                >
+                  <RotateCcw size={16} />
+                  <span>Reset Code</span>
+                </button>
+              </div>
+
+              <div className="pg-sheet-section-title">Starter Templates ({LANG_META[lang].label})</div>
+              <div className="pg-sheet-tpls">
+                {TEMPLATES.map((tpl) => (
+                  <button
+                    key={tpl.id}
+                    type="button"
+                    className="pg-dropdown-item"
+                    onClick={() => handleApplyTemplate(tpl)}
+                  >
+                    <strong>{tpl.name}</strong>
+                    <span>{tpl.desc}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Slim Bottom Status Bar */}
       <footer className="pg-footer">

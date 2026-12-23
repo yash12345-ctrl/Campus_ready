@@ -115,6 +115,7 @@ export const MySubmissions: React.FC<MySubmissionsProps> = ({
   const [refreshing, setRefreshing] = useState(false);
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [mobileDetailOpen, setMobileDetailOpen] = useState(false);
   const [kindFilter, setKindFilter] = useState<KindFilter>('all');
   const [verdictFilter, setVerdictFilter] = useState<VerdictFilter>('all');
   const [langFilter, setLangFilter] = useState<string>('all');
@@ -248,6 +249,23 @@ export const MySubmissions: React.FC<MySubmissionsProps> = ({
     [items, selectedId, pageItems]
   );
 
+  useEffect(() => {
+    if (!mobileDetailOpen) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setMobileDetailOpen(false);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = prev;
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [mobileDetailOpen]);
+
+  const handleSelectSubmission = (id: string, openSheet = false) => {
+    setSelectedId(id);
+    if (openSheet) setMobileDetailOpen(true);
+  };
+
   const handleCopyCode = async () => {
     if (!selected?.source_code) return;
     try {
@@ -303,19 +321,22 @@ export const MySubmissions: React.FC<MySubmissionsProps> = ({
           <div className="ms-header-actions">
             <button
               type="button"
-              className="ms-btn ms-btn-secondary"
+              className="ms-btn ms-btn-secondary ms-refresh-btn"
               onClick={() => void loadSubmissions(true)}
               disabled={refreshing}
+              aria-label="Refresh submissions"
+              title="Refresh submissions"
             >
               <RefreshCw size={14} className={refreshing ? 'ms-spin' : ''} />
-              <span>{refreshing ? 'Syncing...' : 'Refresh'}</span>
+              <span className="ms-btn-label">{refreshing ? 'Syncing...' : 'Refresh'}</span>
             </button>
             <button
               type="button"
               className="ms-btn ms-btn-primary"
               onClick={() => onNavigateTab('practice-topics')}
             >
-              <span>Solve more</span>
+              <span className="ms-cta-full">Solve more</span>
+              <span className="ms-cta-short">Practice</span>
               <ArrowUpRight size={14} />
             </button>
           </div>
@@ -403,44 +424,46 @@ export const MySubmissions: React.FC<MySubmissionsProps> = ({
                 ))}
               </div>
 
-              <select
-                className="ms-select"
-                value={verdictFilter}
-                onChange={(e) => {
-                  setVerdictFilter(e.target.value as VerdictFilter);
-                  setPage(1);
-                }}
-                aria-label="Filter by verdict"
-              >
-                <option value="all">All verdicts</option>
-                <option value="passed">Accepted / Passed</option>
-                <option value="failed">Failed / Errors</option>
-              </select>
-
-              {availableLangs.length > 0 && (
+              <div className="ms-filter-selects">
                 <select
                   className="ms-select"
-                  value={langFilter}
+                  value={verdictFilter}
                   onChange={(e) => {
-                    setLangFilter(e.target.value);
+                    setVerdictFilter(e.target.value as VerdictFilter);
                     setPage(1);
                   }}
-                  aria-label="Filter by language"
+                  aria-label="Filter by verdict"
                 >
-                  <option value="all">All languages</option>
-                  {availableLangs.map((l) => (
-                    <option key={l} value={l}>
-                      {LANG_LABELS[l] || l.toUpperCase()}
-                    </option>
-                  ))}
+                  <option value="all">All verdicts</option>
+                  <option value="passed">Accepted / Passed</option>
+                  <option value="failed">Failed / Errors</option>
                 </select>
-              )}
 
-              {hasFilters && (
-                <button type="button" className="ms-reset-btn" onClick={resetFilters}>
-                  Reset
-                </button>
-              )}
+                {availableLangs.length > 0 && (
+                  <select
+                    className="ms-select"
+                    value={langFilter}
+                    onChange={(e) => {
+                      setLangFilter(e.target.value);
+                      setPage(1);
+                    }}
+                    aria-label="Filter by language"
+                  >
+                    <option value="all">All languages</option>
+                    {availableLangs.map((l) => (
+                      <option key={l} value={l}>
+                        {LANG_LABELS[l] || l.toUpperCase()}
+                      </option>
+                    ))}
+                  </select>
+                )}
+
+                {hasFilters && (
+                  <button type="button" className="ms-reset-btn" onClick={resetFilters}>
+                    Reset
+                  </button>
+                )}
+              </div>
             </div>
           </div>
 
@@ -468,49 +491,99 @@ export const MySubmissions: React.FC<MySubmissionsProps> = ({
               )}
             </div>
           ) : (
-            <table className="ms-table">
-              <thead>
-                <tr>
-                  <th>Verdict</th>
-                  <th>Problem</th>
-                  <th className="ms-hide-sm">Format</th>
-                  <th className="ms-hide-sm">Lang</th>
-                  <th className="ms-col-right">Time</th>
-                </tr>
-              </thead>
-              <tbody>
+            <>
+              <table className="ms-table">
+                <thead>
+                  <tr>
+                    <th>Verdict</th>
+                    <th>Problem</th>
+                    <th className="ms-hide-sm">Format</th>
+                    <th className="ms-hide-sm">Lang</th>
+                    <th className="ms-col-right">Time</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {pageItems.map((it) => {
+                    const isActive = selected?.id === it.id;
+                    return (
+                      <tr
+                        key={it.id}
+                        className={isActive ? 'selected' : ''}
+                        onClick={() => handleSelectSubmission(it.id, true)}
+                      >
+                        <td>
+                          <span className={`ms-verdict ${it.passed ? 'ok' : 'bad'}`}>
+                            {it.passed ? <CheckCircle2 size={13} /> : <XCircle size={13} />}
+                            <span>{formatVerdict(it.result, it.passed)}</span>
+                          </span>
+                        </td>
+                        <td>
+                          <div className="ms-prob-title">{it.title}</div>
+                          <div className="ms-prob-topic">{topicLabel(it.topic)}</div>
+                        </td>
+                        <td className="ms-hide-sm">
+                          <span className="ms-kind-tag">
+                            {it.kind === 'code' ? 'Coding' : it.kind === 'quiz' ? 'MCQ' : 'Maze'}
+                          </span>
+                        </td>
+                        <td className="ms-hide-sm ms-muted">
+                          {it.lang ? LANG_LABELS[it.lang.toLowerCase()] || it.lang.toUpperCase() : '—'}
+                        </td>
+                        <td className="ms-col-right ms-muted">{formatRelative(it.created_at)}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+
+              {/* Mobile Submission Cards */}
+              <ul className="ms-mobile-list" aria-label="Submissions list">
                 {pageItems.map((it) => {
                   const isActive = selected?.id === it.id;
+                  const kindText = it.kind === 'code' ? 'Coding' : it.kind === 'quiz' ? 'MCQ' : 'Maze';
+                  const langText = it.lang
+                    ? LANG_LABELS[it.lang.toLowerCase()] || it.lang.toUpperCase()
+                    : null;
+
                   return (
-                    <tr
+                    <li
                       key={it.id}
-                      className={isActive ? 'selected' : ''}
-                      onClick={() => setSelectedId(it.id)}
+                      className={`ms-m-row ${isActive ? 'selected' : ''}`}
+                      onClick={() => handleSelectSubmission(it.id, true)}
                     >
-                      <td>
-                        <span className={`ms-verdict ${it.passed ? 'ok' : 'bad'}`}>
-                          {it.passed ? <CheckCircle2 size={13} /> : <XCircle size={13} />}
-                          <span>{formatVerdict(it.result, it.passed)}</span>
-                        </span>
-                      </td>
-                      <td>
-                        <div className="ms-prob-title">{it.title}</div>
-                        <div className="ms-prob-topic">{topicLabel(it.topic)}</div>
-                      </td>
-                      <td className="ms-hide-sm">
-                        <span className="ms-kind-tag">
-                          {it.kind === 'code' ? 'Coding' : it.kind === 'quiz' ? 'MCQ' : 'Maze'}
-                        </span>
-                      </td>
-                      <td className="ms-hide-sm ms-muted">
-                        {it.lang ? LANG_LABELS[it.lang.toLowerCase()] || it.lang.toUpperCase() : '—'}
-                      </td>
-                      <td className="ms-col-right ms-muted">{formatRelative(it.created_at)}</td>
-                    </tr>
+                      <div className="ms-m-main">
+                        <div className="ms-m-top">
+                          <span className={`ms-verdict ${it.passed ? 'ok' : 'bad'}`}>
+                            {it.passed ? <CheckCircle2 size={12} /> : <XCircle size={12} />}
+                            <span>{formatVerdict(it.result, it.passed)}</span>
+                          </span>
+                          <span className="ms-m-time">{formatRelative(it.created_at)}</span>
+                        </div>
+                        <div className="ms-m-title">{it.title}</div>
+                        <div className="ms-m-meta">
+                          <span>{topicLabel(it.topic)}</span>
+                          <span className="ms-m-sep">·</span>
+                          <span>{kindText}</span>
+                          {langText && (
+                            <>
+                              <span className="ms-m-sep">·</span>
+                              <span>{langText}</span>
+                            </>
+                          )}
+                          {it.score > 0 && (
+                            <>
+                              <span className="ms-m-sep">·</span>
+                              <span className="ms-m-xp">+{it.score} XP</span>
+                            </>
+                          )}
+                        </div>
+                      </div>
+                      <ChevronRight size={16} className="ms-m-chev" />
+                    </li>
                   );
                 })}
-              </tbody>
-            </table>
+              </ul>
+            </>
           )}
 
           {totalPages > 1 && (
@@ -538,99 +611,122 @@ export const MySubmissions: React.FC<MySubmissionsProps> = ({
           )}
         </section>
 
-        {/* Right: Submission Code & Output Inspector */}
-        <aside className="ms-detail-panel" aria-label="Submission details">
-          {!selected ? (
-            <div className="ms-detail-empty">
-              <Code2 size={24} />
-              <p>Select a submission to inspect source code and output.</p>
-            </div>
-          ) : (
-            <>
-              <div className="ms-detail-head">
-                <div className="ms-detail-meta">
-                  <span className={`ms-verdict ${selected.passed ? 'ok' : 'bad'}`}>
-                    {selected.passed ? <CheckCircle2 size={13} /> : <XCircle size={13} />}
-                    <span>{formatVerdict(selected.result, selected.passed)}</span>
-                  </span>
-                  {selected.score > 0 && <span className="ms-xp-chip">+{selected.score} XP</span>}
-                  {selected.lang && (
-                    <span className="ms-kind-tag">
-                      {LANG_LABELS[selected.lang.toLowerCase()] || selected.lang.toUpperCase()}
-                    </span>
-                  )}
-                </div>
-
-                <h2 className="ms-detail-title">{selected.title}</h2>
-                <p className="ms-detail-sub">
-                  {topicLabel(selected.topic)} · {formatFullDate(selected.created_at)}
-                </p>
-
-                <div className="ms-detail-actions">
-                  {canOpenTarget(selected) && (
+        {/* Right: Submission Code & Output Inspector (slide-up sheet on mobile/tablet) */}
+        <div
+          className={`ms-detail-backdrop ${mobileDetailOpen ? 'open' : ''}`}
+          onClick={() => setMobileDetailOpen(false)}
+        >
+          <aside
+            className={`ms-detail-panel ${mobileDetailOpen ? 'open' : ''}`}
+            aria-label="Submission details"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="ms-sheet-handle" aria-hidden="true" />
+            {!selected ? (
+              <div className="ms-detail-empty">
+                <Code2 size={24} />
+                <p>Select a submission to inspect source code and output.</p>
+              </div>
+            ) : (
+              <>
+                <div className="ms-detail-head">
+                  <div className="ms-detail-top-row">
+                    <div className="ms-detail-meta">
+                      <span className={`ms-verdict ${selected.passed ? 'ok' : 'bad'}`}>
+                        {selected.passed ? <CheckCircle2 size={13} /> : <XCircle size={13} />}
+                        <span>{formatVerdict(selected.result, selected.passed)}</span>
+                      </span>
+                      {selected.score > 0 && <span className="ms-xp-chip">+{selected.score} XP</span>}
+                      {selected.lang && (
+                        <span className="ms-kind-tag">
+                          {LANG_LABELS[selected.lang.toLowerCase()] || selected.lang.toUpperCase()}
+                        </span>
+                      )}
+                    </div>
                     <button
                       type="button"
-                      className="ms-btn ms-btn-primary sm"
-                      onClick={() => handleOpenTarget(selected)}
+                      className="ms-sheet-close"
+                      onClick={() => setMobileDetailOpen(false)}
+                      aria-label="Close submission details"
                     >
-                      <span>Open problem</span>
-                      <ArrowUpRight size={13} />
+                      <X size={17} />
                     </button>
+                  </div>
+
+                  <h2 className="ms-detail-title">{selected.title}</h2>
+                  <p className="ms-detail-sub">
+                    {topicLabel(selected.topic)} · {formatFullDate(selected.created_at)}
+                  </p>
+
+                  <div className="ms-detail-actions">
+                    {canOpenTarget(selected) && (
+                      <button
+                        type="button"
+                        className="ms-btn ms-btn-primary sm"
+                        onClick={() => {
+                          setMobileDetailOpen(false);
+                          handleOpenTarget(selected);
+                        }}
+                      >
+                        <span>Open problem</span>
+                        <ArrowUpRight size={13} />
+                      </button>
+                    )}
+                    {selected.source_code && (
+                      <button type="button" className="ms-btn ms-btn-secondary sm" onClick={handleCopyCode}>
+                        {copied ? <Check size={13} /> : <Copy size={13} />}
+                        <span>{copied ? 'Copied' : 'Copy code'}</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <div className="ms-detail-body">
+                  {selected.source_code ? (
+                    <div className="ms-code-section">
+                      <div className="ms-section-label">
+                        <Code2 size={13} /> Submitted Source Code
+                      </div>
+                      <pre className="ms-code-block">
+                        {selected.source_code.split('\n').map((line, i) => (
+                          <div key={i} className="ms-code-line">
+                            <span className="ms-line-num">{i + 1}</span>
+                            <span className="ms-line-text">{line || ' '}</span>
+                          </div>
+                        ))}
+                      </pre>
+                    </div>
+                  ) : selected.kind === 'quiz' ? (
+                    <div className="ms-quiz-answer">
+                      <div className="ms-section-label">Selected Answer</div>
+                      <div className="ms-answer-box">{selected.answer || 'Recorded in attempt log'}</div>
+                    </div>
+                  ) : (
+                    <div className="ms-no-code">
+                      No source code snapshot stored for this entry.
+                    </div>
                   )}
-                  {selected.source_code && (
-                    <button type="button" className="ms-btn ms-btn-secondary sm" onClick={handleCopyCode}>
-                      {copied ? <Check size={13} /> : <Copy size={13} />}
-                      <span>{copied ? 'Copied' : 'Copy code'}</span>
-                    </button>
+
+                  {selected.stdout && (
+                    <div className="ms-io-section">
+                      <div className="ms-section-label">
+                        <Terminal size={13} /> Output (stdout)
+                      </div>
+                      <pre className="ms-io-block">{selected.stdout}</pre>
+                    </div>
+                  )}
+
+                  {selected.stderr && (
+                    <div className="ms-io-section">
+                      <div className="ms-section-label err">Compiler / Error Output</div>
+                      <pre className="ms-io-block err">{selected.stderr}</pre>
+                    </div>
                   )}
                 </div>
-              </div>
-
-              <div className="ms-detail-body">
-                {selected.source_code ? (
-                  <div className="ms-code-section">
-                    <div className="ms-section-label">
-                      <Code2 size={13} /> Submitted Source Code
-                    </div>
-                    <pre className="ms-code-block">
-                      {selected.source_code.split('\n').map((line, i) => (
-                        <div key={i} className="ms-code-line">
-                          <span className="ms-line-num">{i + 1}</span>
-                          <span className="ms-line-text">{line || ' '}</span>
-                        </div>
-                      ))}
-                    </pre>
-                  </div>
-                ) : selected.kind === 'quiz' ? (
-                  <div className="ms-quiz-answer">
-                    <div className="ms-section-label">Selected Answer</div>
-                    <div className="ms-answer-box">{selected.answer || 'Recorded in attempt log'}</div>
-                  </div>
-                ) : (
-                  <div className="ms-no-code">
-                    No source code snapshot stored for this entry.
-                  </div>
-                )}
-
-                {selected.stdout && (
-                  <div className="ms-io-section">
-                    <div className="ms-section-label">
-                      <Terminal size={13} /> Output (stdout)
-                    </div>
-                    <pre className="ms-io-block">{selected.stdout}</pre>
-                  </div>
-                )}
-
-                {selected.stderr && (
-                  <div className="ms-io-section">
-                    <div className="ms-section-label err">Compiler / Error Output</div>
-                    <pre className="ms-io-block err">{selected.stderr}</pre>
-                  </div>
-                )}
-              </div>
-            </>
-          )}
-        </aside>
+              </>
+            )}
+          </aside>
+        </div>
       </div>
     </div>
   );

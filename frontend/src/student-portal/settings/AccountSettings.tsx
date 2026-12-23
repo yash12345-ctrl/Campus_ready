@@ -233,7 +233,8 @@ export const AccountSettings: React.FC<AccountSettingsProps> = ({
             onClick={() => setTab('profile')}
           >
             <UserIcon size={15} />
-            <span>Profile &amp; Academic Info</span>
+            <span className="as-nav-full">Profile &amp; Academic Info</span>
+            <span className="as-nav-short">Profile</span>
           </button>
           <button
             type="button"
@@ -241,7 +242,8 @@ export const AccountSettings: React.FC<AccountSettingsProps> = ({
             onClick={() => setTab('security')}
           >
             <KeyRound size={15} />
-            <span>Security &amp; Password</span>
+            <span className="as-nav-full">Security &amp; Password</span>
+            <span className="as-nav-short">Security</span>
           </button>
           <button
             type="button"
@@ -249,7 +251,8 @@ export const AccountSettings: React.FC<AccountSettingsProps> = ({
             onClick={() => setTab('preferences')}
           >
             <Sliders size={15} />
-            <span>Workspace &amp; Session</span>
+            <span className="as-nav-full">Workspace &amp; Session</span>
+            <span className="as-nav-short">Workspace</span>
           </button>
         </nav>
 

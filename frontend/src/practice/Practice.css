@@ -424,3 +424,248 @@
   font-size: 13.5px;
 }
 
+
+/* ==========================================================================
+   Mobile (≤ 640px): native-app style lists instead of large cards
+   ========================================================================== */
+@media (max-width: 640px) {
+  .apple-practice-wrap {
+    gap: 14px;
+  }
+
+  /* ---------- Header + controls ---------- */
+  .apple-practice-header {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 14px;
+  }
+
+  .apple-practice-title {
+    font-size: 22px;
+    margin-bottom: 2px;
+  }
+
+  .apple-practice-sub {
+    font-size: 13px;
+    line-height: 1.45;
+  }
+
+  .apple-practice-controls {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .apple-practice-search {
+    height: 44px;
+    padding: 0 14px;
+    border-radius: 12px;
+    background: #ffffff;
+  }
+
+  .apple-practice-search input {
+    width: 100%;
+    flex: 1;
+    font-size: 16px; /* avoid iOS zoom */
+    padding: 0;
+    box-shadow: none;
+  }
+
+  .apple-segmented {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+    width: 100%;
+    padding: 3px;
+    border-radius: 11px;
+  }
+
+  .apple-segmented-btn {
+    height: 34px;
+    padding: 0 6px;
+    border-radius: 8px;
+    font-size: 13px;
+    white-space: nowrap;
+  }
+
+  /* ---------- Topics: compact rows ---------- */
+  .apple-topics-grid {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+
+  .apple-topic-card {
+    display: grid;
+    grid-template-columns: 42px minmax(0, 1fr) auto;
+    grid-template-areas:
+      'icon name  pct'
+      'icon count pct'
+      'icon bar   bar';
+    align-items: center;
+    column-gap: 12px;
+    row-gap: 2px;
+    padding: 14px;
+    border-radius: 16px;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .apple-topic-card:hover {
+    transform: none;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  }
+
+  .apple-topic-card:active {
+    background: #fafafa;
+    transform: scale(0.99);
+  }
+
+  .apple-topic-card > div:first-child,
+  .apple-topic-card-top {
+    display: contents;
+  }
+
+  .apple-topic-icon {
+    grid-area: icon;
+    align-self: start;
+    width: 42px;
+    height: 42px;
+    border-radius: 12px;
+  }
+
+  .apple-topic-icon svg {
+    width: 20px;
+    height: 20px;
+  }
+
+  .apple-topic-name {
+    grid-area: name;
+    margin: 0 !important;
+    font-size: 15px;
+    line-height: 1.3;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .apple-topic-count {
+    grid-area: count;
+    font-size: 12px;
+  }
+
+  .apple-topic-pct {
+    grid-area: pct;
+    align-self: center;
+    font-size: 12px;
+    padding: 4px 9px;
+  }
+
+  .apple-progress-track {
+    grid-area: bar;
+    height: 4px;
+    margin-top: 8px;
+  }
+
+  /* ---------- Topic detail ---------- */
+  .apple-back-pill {
+    padding: 8px 14px 8px 10px;
+  }
+
+  .apple-detail-card {
+    padding: 16px;
+    border-radius: 18px;
+    gap: 16px;
+  }
+
+  .apple-detail-header {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 14px;
+  }
+
+  .apple-detail-title-row {
+    gap: 12px;
+    min-width: 0;
+  }
+
+  .apple-detail-icon {
+    width: 46px;
+    height: 46px;
+    border-radius: 13px;
+    flex-shrink: 0;
+  }
+
+  .apple-detail-icon svg {
+    width: 22px;
+    height: 22px;
+  }
+
+  .apple-detail-title-row h1 {
+    font-size: 19px;
+    line-height: 1.25;
+  }
+
+  .apple-detail-title-row p {
+    font-size: 12.5px;
+  }
+
+  .apple-concepts-box {
+    padding: 12px 14px;
+    border-radius: 12px;
+  }
+
+  .apple-concepts-box ul {
+    font-size: 12.5px;
+    padding-left: 16px;
+  }
+
+  /* Problem rows */
+  .apple-problem-list {
+    border-radius: 14px;
+  }
+
+  .apple-problem-row {
+    gap: 12px;
+    padding: 13px 14px;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .apple-problem-row:active {
+    background: #f7f8fa;
+  }
+
+  .apple-problem-left {
+    align-items: flex-start;
+    gap: 10px;
+    flex: 1;
+  }
+
+  .apple-problem-left > svg {
+    flex-shrink: 0;
+    margin-top: 1px;
+  }
+
+  .apple-problem-left > div {
+    min-width: 0;
+  }
+
+  .apple-problem-title {
+    font-size: 14px;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+  }
+
+  .apple-problem-tags {
+    margin-top: 6px;
+  }
+
+  .apple-solve-btn {
+    padding: 8px 14px;
+    font-size: 12.5px;
+    box-shadow: none;
+  }
+
+  .apple-solve-btn:hover {
+    transform: none;
+  }
+}

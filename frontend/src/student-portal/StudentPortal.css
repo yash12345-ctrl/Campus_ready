@@ -27,6 +27,7 @@
 .student-portal-main.solver-fullscreen {
   padding: 0;
   height: 100vh;
+  height: 100dvh;
   overflow: hidden;
   display: flex;
   flex-direction: column;
@@ -35,8 +36,25 @@
 @media (max-width: 900px) {
   .student-portal-body {
     flex-direction: column;
+    min-height: auto;
   }
   .student-portal-main {
     padding: 16px;
+    min-width: 0;
+  }
+  /* Bottom tab bar replaces the sidebar on mobile/tablet */
+  .has-mobile-nav .apple-sidebar {
+    display: none;
+  }
+  .has-mobile-nav .student-portal-main {
+    padding-bottom: calc(64px + 34px + env(safe-area-inset-bottom));
+  }
+}
+
+@media (max-width: 480px) {
+  .student-portal-main {
+    padding-top: 14px;
+    padding-left: 12px;
+    padding-right: 12px;
   }
 }

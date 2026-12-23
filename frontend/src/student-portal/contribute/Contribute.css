@@ -567,6 +567,10 @@
   color: #b91c1c;
 }
 
+.ct-mobile-tabs {
+  display: none;
+}
+
 @media (max-width: 980px) {
   .ct-workspace {
     grid-template-columns: 1fr;
@@ -577,16 +581,169 @@
 }
 
 @media (max-width: 720px) {
+  .ct {
+    gap: 14px;
+  }
+
+  .ct-header-card,
+  .ct-card {
+    border-radius: 14px;
+  }
+
+  .ct-header-top {
+    padding: 16px;
+    align-items: center;
+    flex-wrap: nowrap;
+    gap: 10px;
+  }
+
+  .ct-eyebrow,
+  .ct-subtitle {
+    display: none;
+  }
+
+  .ct-title {
+    font-size: 20px;
+  }
+
+  .ct-refresh-btn {
+    width: 34px;
+    height: 34px;
+    padding: 0;
+    justify-content: center;
+    border-radius: 999px;
+    flex-shrink: 0;
+  }
+
+  .ct-btn-label {
+    display: none;
+  }
+
   .ct-kpi-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+
+  .ct-kpi {
+    padding: 12px 14px;
+  }
+
+  .ct-kpi-label {
+    font-size: 11.5px;
+  }
+
+  .ct-kpi-val {
+    font-size: 18px;
+  }
+
   .ct-kpi:nth-child(3) {
     border-left: none;
   }
+
   .ct-kpi:nth-child(n + 3) {
     border-top: 1px solid var(--ct-line);
   }
-  .ct-row-2 {
+
+  /* 2-Tab Mobile View Switcher */
+  .ct-mobile-tabs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    padding: 3px;
+    border-radius: 11px;
+    background: #eceef2;
+    border: 1px solid var(--ct-line);
+  }
+
+  .ct-mtab {
+    height: 36px;
+    border: none;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--ct-muted);
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .ct-mtab.active {
+    background: var(--ct-surface);
+    color: var(--ct-ink);
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+  }
+
+  .ct-workspace.ct-mview-form .ct-tracker {
+    display: none;
+  }
+
+  .ct-workspace.ct-mview-list .ct-form {
+    display: none;
+  }
+
+  /* Form polish */
+  .ct-card-head {
+    padding: 14px 16px;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .ct-tracker .ct-card-head {
+    flex-direction: row;
+    align-items: center;
+  }
+
+  .ct-kind-tabs {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    width: 100%;
+    padding: 3px;
+    border-radius: 9px;
+  }
+
+  .ct-kind-btn {
+    justify-content: center;
+    height: 32px;
+    padding: 0 4px;
+    font-size: 12px;
+    white-space: nowrap;
+  }
+
+  .ct-form-body {
+    padding: 16px;
+    gap: 14px;
+  }
+
+  .ct-row-2,
+  .ct-sample-grid {
     grid-template-columns: 1fr;
+  }
+
+  .ct-input,
+  .ct-select,
+  .ct-textarea {
+    font-size: 16px; /* prevent iOS zoom */
+    padding: 10px 12px;
+    border-radius: 9px;
+  }
+
+  .ct-input,
+  .ct-select {
+    height: 44px;
+  }
+
+  .ct-form-foot .ct-btn-primary {
+    width: 100%;
+    height: 46px;
+    justify-content: center;
+    border-radius: 10px;
+    font-size: 14.5px;
+  }
+
+  .ct-item-top {
+    padding: 14px 16px;
+  }
+
+  .ct-item-details {
+    padding: 0 16px 14px;
   }
 }

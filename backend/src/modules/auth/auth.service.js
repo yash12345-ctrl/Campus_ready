@@ -2,7 +2,7 @@
 const crypto = require('crypto');
 const prisma = require('../../db/prisma');
 const jwt = require('jsonwebtoken');
-const { SESSION_SECRET } = require('../../config/env');
+const { SESSION_SECRET, JWT_EXPIRES_IN } = require('../../config/env');
 const { validRegNo } = require('../../utils/validators');
 const { hits, limited } = require('../../middlewares/rateLimiter');
 const { sendPasswordResetEmail } = require('../../utils/mailer');
@@ -15,6 +15,14 @@ const {
   hashSecretCode,
   verifySecretCode
 } = require('../../utils/crypto');
+
+function signSessionToken(u) {
+  return jwt.sign(
+    { id: u.id, reg_no: u.reg_no, role: u.role, cls: u.class_id ?? null },
+    SESSION_SECRET,
+    { expiresIn: JWT_EXPIRES_IN, algorithm: 'HS256' }
+  );
+}
 
 const resetStore = new Map();
 setInterval(() => {
@@ -77,11 +85,7 @@ async function login(regNo, password, clientIp) {
     }).catch(() => {});
   }
 
-  const token = jwt.sign(
-    { id: u.id, reg_no: u.reg_no, role: u.role, cls: u.class_id ?? null },
-    SESSION_SECRET,
-    { expiresIn: '8h', algorithm: 'HS256' }
-  );
+  const token = signSessionToken(u);
 
   return {
     token,
@@ -115,6 +119,51 @@ async function changePassword(userId, currentPassword, newPassword) {
   });
 
   return { ok: true };
+}
+
+async function refreshSession(userId) {
+  const u = await prisma.user.findUnique({
+    where: { id: userId },
+    select: {
+      id: true,
+      reg_no: true,
+      display_name: true,
+      email: true,
+      phone: true,
+      college: true,
+      year: true,
+      section: true,
+      role: true,
+      active: true,
+      must_change_password: true,
+      is_admin: true,
+      class_id: true,
+      created_at: true,
+      last_login_at: true,
+      class: {
+        select: {
+          code: true,
+          name: true
+        }
+      }
+    }
+  });
+
+  if (!u) {
+    const err = new Error('Session account not found. Please sign in again.');
+    err.status = 401;
+    throw err;
+  }
+
+  if (u.active === false) {
+    const err = new Error('This account is disabled. Contact your faculty.');
+    err.status = 401;
+    throw err;
+  }
+
+  const token = signSessionToken(u);
+  const { active: _active, ...safeUser } = u;
+  return { token, user: safeUser };
 }
 
 async function getMe(userId) {
@@ -316,11 +365,7 @@ async function register(data) {
     }
   }).catch(() => {});
 
-  const token = jwt.sign(
-    { id: newUser.id, reg_no: newUser.reg_no, role: newUser.role, cls: newUser.class_id ?? null },
-    SESSION_SECRET,
-    { expiresIn: '8h', algorithm: 'HS256' }
-  );
+  const token = signSessionToken(newUser);
 
   return {
     ok: true,
@@ -451,6 +496,7 @@ async function resetPassword(resetToken, newPassword) {
 module.exports = {
   login,
   register,
+  refreshSession,
   changePassword,
   getMe,
   updateProfile,

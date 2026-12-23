@@ -18,6 +18,8 @@ import { MySubmissions } from './my-submissions/MySubmissions';
 import { Discuss } from './discuss/Discuss';
 import { Contribute } from './contribute/Contribute';
 import { AccountSettings } from './settings/AccountSettings';
+import { MobileNav } from './mobile-nav/MobileNav';
+import { DesktopRequiredModal } from '../pop-up';
 
 interface StudentPortalProps {
   user: User;
@@ -47,6 +49,7 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
   const [dailyStatus, setDailyStatus] = useState<DailyStatus | null>(null);
   const [selectedTopicId, setSelectedTopicId] = useState<string | null>(null);
   const [activeQuestionId, setActiveQuestionId] = useState<string | null>(null);
+  const [desktopNotice, setDesktopNotice] = useState<{ label: string; desc?: string } | null>(null);
 
   const refreshBank = useCallback(async () => {
     try {
@@ -113,7 +116,14 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
     }
   }, [activeTab, refreshBank]);
 
+  const isMobileViewport = () => typeof window !== 'undefined' && window.innerWidth <= 768;
+
   const handleSelectQuestion = (qid: string) => {
+    const q = questions.find((item) => item.id === qid);
+    if (isMobileViewport() && q?.type === 'code') {
+      setDesktopNotice({ label: q.title });
+      return;
+    }
     setActiveQuestionId(qid);
     setActiveTab('problem-solving');
   };
@@ -153,6 +163,13 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
   };
 
   const handleNavigateTab = (tab: string, resetTopic = false) => {
+    if (isMobileViewport() && tab === 'mock-interview') {
+      setDesktopNotice({
+        label: 'Timed Mock Interview (30 min)',
+        desc: 'Mock interviews include coding challenges and fullscreen proctoring. Please open CampusReady on a laptop or desktop computer to take a mock interview.'
+      });
+      return;
+    }
     setActiveTab(tab);
     setActiveQuestionId(null);
     if (resetTopic) {
@@ -164,7 +181,7 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
     activeTab === 'problem-solving' || activeTab === 'mock-interview' || activeTab === 'playground';
 
   return (
-    <div className="student-portal-wrapper">
+    <div className={`student-portal-wrapper ${isExamFocusMode ? '' : 'has-mobile-nav'}`}>
       {!isExamFocusMode && (
         <TopBar
           user={user}
@@ -185,10 +202,7 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
         {!isExamFocusMode && (
           <SideBar
             activeTab={activeTab}
-            onNavigateTab={(tab) => {
-              setActiveTab(tab);
-              setActiveQuestionId(null);
-            }}
+            onNavigateTab={(tab) => handleNavigateTab(tab)}
             user={user}
             progress={progress}
             onLogout={onLogout}
@@ -211,10 +225,7 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
               dailyStatus={dailyStatus}
               onSelectTopic={handleSelectTopic}
               onSelectQuestion={handleSelectQuestion}
-              onNavigate={(tab) => {
-                setActiveTab(tab);
-                setActiveQuestionId(null);
-              }}
+              onNavigate={(tab) => handleNavigateTab(tab)}
             />
           )}
 
@@ -248,7 +259,7 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
               questions={questions}
               progress={progress}
               topics={topics}
-              onStartMock={() => setActiveTab('mock-interview')}
+              onStartMock={() => handleNavigateTab('mock-interview')}
               onSelectQuestion={handleSelectQuestion}
             />
           )}
@@ -306,6 +317,24 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
           )}
         </main>
       </div>
+
+      {!isExamFocusMode && (
+        <MobileNav
+          user={user}
+          progress={progress}
+          activeTab={activeTab}
+          onNavigateTab={handleNavigateTab}
+          onNavigateGlobal={onNavigateGlobal}
+          onLogout={onLogout}
+        />
+      )}
+
+      <DesktopRequiredModal
+        isOpen={Boolean(desktopNotice)}
+        itemLabel={desktopNotice?.label}
+        description={desktopNotice?.desc}
+        onClose={() => setDesktopNotice(null)}
+      />
     </div>
   );
 };

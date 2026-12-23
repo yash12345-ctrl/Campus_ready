@@ -7,14 +7,14 @@
 
 .na-fullscreen-root {
   min-height: 100vh;
-  width: 100vw;
+  width: 100%;
   margin: 0;
   padding: 0;
   display: flex;
   background: #ffffff;
   color: #0f172a;
   font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
-  overflow-x: hidden;
+  overflow-x: clip;
   position: relative;
 }
 
@@ -675,19 +675,65 @@ select.na-text-input {
 
 @media (max-width: 640px) {
   .na-showcase-panel {
-    padding: 2rem 1.25rem;
+    padding: 1.25rem 1rem;
+  }
+
+  .na-showcase-body,
+  .na-showcase-footer {
+    display: none;
+  }
+
+  .na-showcase-brand-mark {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+  }
+
+  .na-showcase-brand-text {
+    font-size: 1.15rem;
   }
 
   .na-form-panel {
-    padding: 2rem 1.25rem;
+    padding: 1.5rem 1rem 2rem;
+  }
+
+  .na-form-nav {
+    gap: 0.75rem;
+    flex-wrap: wrap;
+    margin-bottom: 1.25rem;
+  }
+
+  .na-portal-badge {
+    font-size: 0.72rem;
+  }
+
+  .na-back-link {
+    padding: 0.45rem 0.85rem;
+    font-size: 0.8rem;
+    white-space: nowrap;
   }
 
   .na-grid-2col {
     grid-template-columns: 1fr;
-    gap: 1.15rem;
+    gap: 1rem;
   }
 
   .na-form-title {
-    font-size: 1.6rem;
+    font-size: 1.5rem;
+  }
+
+  .na-form-desc {
+    font-size: 0.875rem;
+  }
+
+  .na-text-input {
+    height: 48px;
+    font-size: 16px;
+  }
+
+  .na-details-row {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
   }
 }

@@ -186,9 +186,10 @@ export const Leaderboard: React.FC<LeaderboardProps> = ({ currentRegNo }) => {
           <div className="lb-header-actions">
             <div className="lb-live-pill">
               <span className="lb-live-dot" />
-              <span>
+              <span className="lb-live-full">
                 {onlineCount} {onlineCount === 1 ? 'Classmate' : 'Classmates'} Online
               </span>
+              <span className="lb-live-short">{onlineCount} online</span>
             </div>
 
             <button
@@ -197,9 +198,10 @@ export const Leaderboard: React.FC<LeaderboardProps> = ({ currentRegNo }) => {
               onClick={() => void fetchBoard(true)}
               disabled={refreshing || loading}
               title={formattedUpdated ? `Last updated at ${formattedUpdated}` : 'Refresh rankings'}
+              aria-label="Refresh rankings"
             >
               <RefreshCw size={14} className={refreshing ? 'lb-spin' : ''} />
-              <span>Refresh</span>
+              <span className="lb-refresh-label">Refresh</span>
             </button>
           </div>
         </div>
@@ -292,10 +294,11 @@ export const Leaderboard: React.FC<LeaderboardProps> = ({ currentRegNo }) => {
                 <div className="lb-podium-user">
                   <div className={`lb-avatar lg ${isMe ? 'me' : ''}`}>
                     {getInitials(student.name, student.reg_no)}
+                    {student.online && <span className="lb-avatar-online" aria-hidden="true" />}
                   </div>
                   <div className="lb-podium-identity">
                     <div className="lb-podium-name">
-                      <span>{student.name || student.reg_no}</span>
+                      <span className="lb-podium-name-text">{student.name || student.reg_no}</span>
                       {isMe && <span className="lb-you-pill">You</span>}
                     </div>
                     <div className="lb-podium-reg">{student.reg_no}</div>
@@ -424,75 +427,124 @@ export const Leaderboard: React.FC<LeaderboardProps> = ({ currentRegNo }) => {
               )}
             </div>
           ) : (
-            <table className="lb-table">
-              <thead>
-                <tr>
-                  <th className="col-rank">Rank</th>
-                  <th className="col-student">Student</th>
-                  <th className="col-reg">Reg No</th>
-                  <th className="col-xp">XP</th>
-                  <th className="col-solved">Solved</th>
-                  <th className="col-streak">Streak</th>
-                  <th className="col-status">Status</th>
-                </tr>
-              </thead>
-              <tbody>
+            <>
+              <table className="lb-table">
+                <thead>
+                  <tr>
+                    <th className="col-rank">Rank</th>
+                    <th className="col-student">Student</th>
+                    <th className="col-reg">Reg No</th>
+                    <th className="col-xp">XP</th>
+                    <th className="col-solved">Solved</th>
+                    <th className="col-streak">Streak</th>
+                    <th className="col-status">Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filtered.map((r) => {
+                    const isMe = r.reg_no === currentRegNo;
+                    const xpPct = maxXp > 0 ? Math.max(6, Math.round((r.xp / maxXp) * 100)) : 0;
+
+                    return (
+                      <tr key={r.reg_no} className={isMe ? 'is-me' : ''}>
+                        <td className="col-rank">{renderRankBadge(r.rank)}</td>
+
+                        <td className="col-student">
+                          <div className="lb-student-cell">
+                            <div className={`lb-avatar ${isMe ? 'me' : ''}`}>
+                              {getInitials(r.name, r.reg_no)}
+                            </div>
+                            <span className="lb-student-name">{r.name || r.reg_no}</span>
+                            {isMe && <span className="lb-you-pill">You</span>}
+                          </div>
+                        </td>
+
+                        <td className="col-reg">
+                          <span className="lb-reg-code">{r.reg_no}</span>
+                        </td>
+
+                        <td className="col-xp">
+                          <div className="lb-xp-cell">
+                            <span className="lb-xp-num">{r.xp.toLocaleString()} XP</span>
+                            <div className="lb-xp-track" aria-hidden="true">
+                              <div className="lb-xp-fill" style={{ width: `${xpPct}%` }} />
+                            </div>
+                          </div>
+                        </td>
+
+                        <td className="col-solved">
+                          <span className="lb-solved-cell">
+                            <CheckCircle2 size={14} className="lb-solved-icon" />
+                            <span>{r.solved}</span>
+                          </span>
+                        </td>
+
+                        <td className="col-streak">
+                          <span className={`lb-streak-pill ${r.streak > 0 ? 'active' : ''}`}>
+                            <Flame size={13} />
+                            <span>{r.streak}</span>
+                          </span>
+                        </td>
+
+                        <td className="col-status">
+                          <span className={`lb-status-pill ${r.online ? 'online' : 'offline'}`}>
+                            <span className="lb-status-dot" />
+                            {r.online ? 'Online' : 'Offline'}
+                          </span>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+
+              {/* Mobile Compact Standings List */}
+              <ul className="lb-mobile-list" aria-label="Student rankings">
                 {filtered.map((r) => {
                   const isMe = r.reg_no === currentRegNo;
                   const xpPct = maxXp > 0 ? Math.max(6, Math.round((r.xp / maxXp) * 100)) : 0;
 
                   return (
-                    <tr key={r.reg_no} className={isMe ? 'is-me' : ''}>
-                      <td className="col-rank">{renderRankBadge(r.rank)}</td>
+                    <li key={r.reg_no} className={`lb-m-row ${isMe ? 'is-me' : ''}`}>
+                      <div className="lb-m-rank">{renderRankBadge(r.rank)}</div>
 
-                      <td className="col-student">
-                        <div className="lb-student-cell">
-                          <div className={`lb-avatar ${isMe ? 'me' : ''}`}>
-                            {getInitials(r.name, r.reg_no)}
-                          </div>
-                          <span className="lb-student-name">{r.name || r.reg_no}</span>
+                      <div className={`lb-avatar ${isMe ? 'me' : ''}`}>
+                        {getInitials(r.name, r.reg_no)}
+                        {r.online && <span className="lb-avatar-online" aria-hidden="true" />}
+                      </div>
+
+                      <div className="lb-m-info">
+                        <div className="lb-m-name-line">
+                          <span className="lb-m-name">{r.name || r.reg_no}</span>
                           {isMe && <span className="lb-you-pill">You</span>}
                         </div>
-                      </td>
-
-                      <td className="col-reg">
-                        <span className="lb-reg-code">{r.reg_no}</span>
-                      </td>
-
-                      <td className="col-xp">
-                        <div className="lb-xp-cell">
-                          <span className="lb-xp-num">{r.xp.toLocaleString()} XP</span>
-                          <div className="lb-xp-track" aria-hidden="true">
-                            <div className="lb-xp-fill" style={{ width: `${xpPct}%` }} />
-                          </div>
+                        <div className="lb-m-meta">
+                          <span className="lb-m-reg">{r.reg_no}</span>
+                          <span className="lb-m-sep">·</span>
+                          <span>{r.solved} solved</span>
+                          {r.streak > 0 && (
+                            <>
+                              <span className="lb-m-sep">·</span>
+                              <span className="lb-m-streak">
+                                <Flame size={11} />
+                                {r.streak}d
+                              </span>
+                            </>
+                          )}
                         </div>
-                      </td>
+                      </div>
 
-                      <td className="col-solved">
-                        <span className="lb-solved-cell">
-                          <CheckCircle2 size={14} className="lb-solved-icon" />
-                          <span>{r.solved}</span>
-                        </span>
-                      </td>
-
-                      <td className="col-streak">
-                        <span className={`lb-streak-pill ${r.streak > 0 ? 'active' : ''}`}>
-                          <Flame size={13} />
-                          <span>{r.streak}</span>
-                        </span>
-                      </td>
-
-                      <td className="col-status">
-                        <span className={`lb-status-pill ${r.online ? 'online' : 'offline'}`}>
-                          <span className="lb-status-dot" />
-                          {r.online ? 'Online' : 'Offline'}
-                        </span>
-                      </td>
-                    </tr>
+                      <div className="lb-m-xp">
+                        <span className="lb-m-xp-val">{r.xp.toLocaleString()} XP</span>
+                        <div className="lb-m-xp-bar" aria-hidden="true">
+                          <span style={{ width: `${xpPct}%` }} />
+                        </div>
+                      </div>
+                    </li>
                   );
                 })}
-              </tbody>
-            </table>
+              </ul>
+            </>
           )}
         </div>
 

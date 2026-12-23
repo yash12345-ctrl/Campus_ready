@@ -275,12 +275,14 @@ export const MyProgress: React.FC<MyProgressProps> = ({
           <div className="mp-header-actions">
             <button
               type="button"
-              className="mp-btn mp-btn-secondary"
+              className="mp-btn mp-btn-secondary mp-refresh-btn"
               onClick={() => void loadData(true)}
               disabled={refreshing}
+              aria-label="Refresh progress"
+              title="Refresh progress"
             >
               <RefreshCw size={14} className={refreshing ? 'mp-spin' : ''} />
-              <span>{refreshing ? 'Syncing...' : 'Refresh'}</span>
+              <span className="mp-btn-label">{refreshing ? 'Syncing...' : 'Refresh'}</span>
             </button>
             <button
               type="button"
@@ -289,7 +291,8 @@ export const MyProgress: React.FC<MyProgressProps> = ({
                 nextUnsolved ? onSelectQuestion(nextUnsolved.id) : onNavigateTab('practice-topics')
               }
             >
-              <span>Continue practice</span>
+              <span className="mp-cta-full">Continue practice</span>
+              <span className="mp-cta-short">Practice</span>
               <ArrowRight size={14} />
             </button>
           </div>
@@ -352,11 +355,13 @@ export const MyProgress: React.FC<MyProgressProps> = ({
             <span className="mp-kpi-foot">Best streak: {liveProgress.best_streak || liveProgress.streak} days</span>
           </div>
 
-          <div className="mp-kpi">
-            <span className="mp-kpi-label">
-              <Trophy size={13} /> Class rank
-            </span>
-            <strong className="mp-kpi-val">{rankInfo.rank ? `#${rankInfo.rank}` : '—'}</strong>
+          <div className="mp-kpi mp-kpi-rank">
+            <div className="mp-kpi-rank-left">
+              <span className="mp-kpi-label">
+                <Trophy size={13} /> Class rank
+              </span>
+              <strong className="mp-kpi-val">{rankInfo.rank ? `#${rankInfo.rank}` : '—'}</strong>
+            </div>
             <button type="button" className="mp-link" onClick={() => onNavigateTab('leaderboard')}>
               View leaderboard
             </button>

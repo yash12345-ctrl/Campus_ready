@@ -167,7 +167,8 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
             {greeting()}, <span>{firstName}</span>
           </h1>
           <p className="hd-subtitle">
-            Only <strong>{xpToNext} XP</strong> away from reaching <strong>{nextLevelName}</strong>. Pick up where you left off or explore new topics.
+            Only <strong>{xpToNext} XP</strong> away from reaching <strong>{nextLevelName}</strong>.
+            <span className="hd-subtitle-extra"> Pick up where you left off or explore new topics.</span>
           </p>
 
           <div className="hd-header-actions">

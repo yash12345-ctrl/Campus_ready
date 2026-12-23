@@ -13,7 +13,8 @@ import {
   FileCheck,
   Briefcase,
   Timer,
-  Sparkles
+  Sparkles,
+  Settings
 } from 'lucide-react';
 
 interface TopBarProps {
@@ -326,9 +327,14 @@ export const TopBar: React.FC<TopBarProps> = ({
 
           {/* Right: Live status / Streak & XP / Search / Notifications / Avatar */}
           <div className="tb-right">
-            <div className="tb-stats" title="Daily streak & XP">
+            <button
+              type="button"
+              className="tb-stats"
+              title="View your progress & streak"
+              onClick={() => go(() => onNavigateTab('progress'))}
+            >
               <span className="tb-stat">
-                <Flame size={14} strokeWidth={2} className="tb-flame" />
+                <Flame size={14} strokeWidth={2.2} className="tb-flame" />
                 <span>{progress.streak}</span>
               </span>
               <span className="tb-stat-sep" />
@@ -336,7 +342,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                 <span>{progress.xp}</span>
                 <span className="tb-stat-unit">XP</span>
               </span>
-            </div>
+            </button>
 
             <button
               type="button"
@@ -386,6 +392,18 @@ export const TopBar: React.FC<TopBarProps> = ({
                   >
                     <BarChart2 size={15} />
                     <span>Rank &amp; Stats</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    className="tb-popover-item"
+                    onClick={() => {
+                      setIsAvatarOpen(false);
+                      onNavigateTab('settings');
+                    }}
+                  >
+                    <Settings size={15} />
+                    <span>Account Settings</span>
                   </button>
 
                   <button

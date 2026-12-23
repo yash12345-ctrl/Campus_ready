@@ -1111,11 +1111,288 @@
 }
 
 @media (max-width: 640px) {
+  .hd {
+    font-size: 13.5px;
+  }
+
+  /* Hero */
   .hd-header {
-    padding: 20px 18px;
-    border-radius: 14px;
+    padding: 20px 18px 18px;
+    margin-bottom: 14px;
+    border-radius: 18px;
+    gap: 18px;
+  }
+  .hd-header-glow {
+    right: -40px;
+  }
+  .hd-eyebrow-row {
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+  .hd-eyebrow-pill,
+  .hd-eyebrow-live {
+    font-size: 11.5px;
   }
   .hd-title {
-    font-size: 24px;
+    font-size: 23px;
+  }
+  .hd-subtitle {
+    font-size: 13.5px;
+    margin-top: 6px;
+  }
+  .hd-header-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-top: 16px;
+  }
+  .hd-btn-light,
+  .hd-btn-ghost-dark {
+    height: 42px;
+    padding: 0 10px;
+    justify-content: center;
+    font-size: 13.5px;
+    border-radius: 11px;
+  }
+  .hd-btn-light .hd-btn-arrow,
+  .hd-btn-ghost-dark svg {
+    display: none;
+  }
+  .hd-btn-light:hover,
+  .hd-btn-ghost-dark:hover {
+    transform: none;
+  }
+  .hd-level-card {
+    padding: 14px 16px;
+    border-radius: 14px;
+  }
+  .hd-level-emblem {
+    width: 30px;
+    height: 30px;
+    border-radius: 9px;
+  }
+  .hd-level-name {
+    font-size: 13.5px;
+  }
+  .hd-level-bar {
+    height: 6px;
+    margin: 12px 0 8px;
+  }
+
+  /* Stats: 2×2 compact tiles */
+  .hd-stats {
+    margin-bottom: 14px;
+    border-radius: 14px;
+  }
+  .hd-stat {
+    padding: 14px;
+  }
+  .hd-stat-label {
+    font-size: 12px;
+    gap: 6px;
+  }
+  .hd-stat-ico {
+    width: 20px;
+    height: 20px;
+  }
+  .hd-stat-value {
+    margin-top: 8px;
+    font-size: 22px;
+  }
+  .hd-stat-unit {
+    font-size: 12px;
+    margin-left: 3px;
+  }
+  .hd-meter {
+    margin-top: 10px;
+  }
+  .hd-stat-foot {
+    font-size: 11.5px;
+    line-height: 1.35;
+    margin-top: 6px;
+  }
+  .hd-stat-foot-spaced {
+    padding-top: 8px;
+  }
+
+  /* Layout */
+  .hd-grid,
+  .hd-main,
+  .hd-side {
+    gap: 14px;
+  }
+  .hd-side {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* Panels */
+  .hd-panel {
+    border-radius: 14px;
+  }
+  .hd-panel-head {
+    height: auto;
+    min-height: 48px;
+    padding: 10px 14px;
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+  .hd-panel-head h2 {
+    font-size: 15px;
+  }
+  .hd-week-day {
+    width: 18px;
+    height: 18px;
+    font-size: 9.5px;
+  }
+
+  /* Today tasks */
+  .hd-task {
+    padding: 16px 14px;
+  }
+  .hd-task-meta {
+    flex-wrap: wrap;
+  }
+  .hd-task-title {
+    font-size: 15px;
+  }
+  .hd-task-desc {
+    font-size: 13px;
+    margin-bottom: 14px;
+    min-height: 0;
+  }
+  .hd-task-foot .hd-btn-sm {
+    height: 34px;
+    padding: 0 16px;
+    border-radius: 8px;
+    flex-shrink: 0;
+  }
+
+  /* Table */
+  .hd-table th,
+  .hd-table td {
+    padding: 0 8px;
+  }
+  .hd-table td {
+    height: 50px;
+  }
+  .hd-col-status {
+    padding-left: 14px !important;
+  }
+  .hd-cell-title {
+    max-width: 150px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .hd-panel-foot {
+    height: 44px;
+  }
+}
+
+@media (max-width: 400px) {
+  .hd-title {
+    font-size: 21px;
+  }
+  .hd-eyebrow-live {
+    display: none;
+  }
+  .hd-col-num {
+    display: none;
+  }
+  .hd-stat-value {
+    font-size: 20px;
+  }
+  .hd-btn-light,
+  .hd-btn-ghost-dark {
+    font-size: 13px;
+  }
+}
+
+/* ---------- Mobile hero: single clean flow (title → progress → actions) ---------- */
+@media (max-width: 640px) {
+  .hd-header {
+    gap: 0;
+    padding: 20px 16px 16px;
+  }
+
+  /* Flatten text wrapper so children can be re-ordered with the level card */
+  .hd-header-text {
+    display: contents;
+  }
+
+  .hd-eyebrow-row,
+  .hd-subtitle-extra {
+    display: none;
+  }
+
+  .hd-title,
+  .hd-subtitle,
+  .hd-header-actions {
+    position: relative;
+    z-index: 1;
+  }
+
+  .hd-title {
+    order: 1;
+    font-size: 22px;
+  }
+
+  .hd-subtitle {
+    order: 2;
+    margin-top: 4px;
+    font-size: 13.5px;
+  }
+
+  /* Level: slim inline progress row instead of a nested glass card */
+  .hd-level-card {
+    order: 3;
+    margin-top: 16px;
+    padding: 12px 14px;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    box-shadow: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+
+  .hd-level-kicker,
+  .hd-level-card-foot {
+    display: none;
+  }
+
+  .hd-level-emblem {
+    width: 26px;
+    height: 26px;
+    border-radius: 8px;
+  }
+
+  .hd-level-emblem svg {
+    width: 13px;
+    height: 13px;
+  }
+
+  .hd-level-name {
+    font-size: 13.5px;
+  }
+
+  .hd-level-xp {
+    font-size: 13px;
+  }
+
+  .hd-level-bar {
+    height: 6px;
+    margin: 10px 0 0;
+  }
+
+  .hd-header-actions {
+    order: 4;
+    margin-top: 14px;
+  }
+
+  .hd-btn-light,
+  .hd-btn-ghost-dark {
+    height: 40px;
+    font-size: 13.5px;
   }
 }

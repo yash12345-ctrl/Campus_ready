@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import './StudentExam.css';
 import { apiRequest } from '../../api/client';
 import { Exam } from '../../types';
-import { ShieldCheck, Clock, CheckCircle, ArrowRight } from 'lucide-react';
+import { ShieldCheck, Clock, CheckCircle2, CalendarClock } from 'lucide-react';
 
 interface StudentExamProps {
   onEnterExam: (examId: number) => void;
@@ -28,20 +28,20 @@ export const StudentExam: React.FC<StudentExamProps> = ({ onEnterExam }) => {
   }, []);
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-      <div className="card">
-        <h1 style={{ margin: '0 0 6px', fontSize: '24px' }}>Proctored Exams</h1>
-        <p style={{ color: 'var(--muted)', margin: 0, fontSize: '14px' }}>
+    <div className="se-wrap">
+      <header className="se-header">
+        <h1 className="se-title">Proctored Exams</h1>
+        <p className="se-sub">
           Official academic tests and proctored examinations assigned to your section.
         </p>
-      </div>
+      </header>
 
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+      <div className="se-list">
         {loading ? (
-          <div className="card"><p>Loading exams...</p></div>
+          <div className="se-empty">Loading exams…</div>
         ) : exams.length === 0 ? (
-          <div className="card" style={{ textAlign: 'center', padding: '36px' }}>
-            <p style={{ color: 'var(--muted)' }}>No proctored exams assigned to your section at this time.</p>
+          <div className="se-empty">
+            No proctored exams assigned to your section at this time.
           </div>
         ) : (
           exams.map((e) => {
@@ -49,38 +49,44 @@ export const StudentExam: React.FC<StudentExamProps> = ({ onEnterExam }) => {
             const isDone = e.status === 'submitted';
 
             return (
-              <div key={e.id} className="exam-list-item">
-                <div>
-                  <div className="row" style={{ gap: '8px', marginBottom: '4px' }}>
+              <article key={e.id} className={`exam-list-item ${isLive ? 'is-live' : ''}`}>
+                <div className="se-item-body">
+                  <div className="se-item-meta">
                     <span className={`tag ${isLive ? 'tag-brand' : isDone ? 'tag-ok' : 'tag-accent'}`}>
                       {isLive ? '● Live Now' : isDone ? '✓ Completed' : e.status?.toUpperCase()}
                     </span>
-                    <span className="row" style={{ fontSize: '13px', color: 'var(--muted)', gap: '4px' }}>
-                      <Clock size={14} /> {e.duration_min} Minutes
+                    <span className="se-duration">
+                      <Clock size={13} />
+                      <span>{e.duration_min} min</span>
                     </span>
                   </div>
-                  <h3 style={{ margin: '4px 0 6px', fontSize: '18px' }}>{e.title}</h3>
-                  <p style={{ color: 'var(--muted)', fontSize: '13px', margin: 0 }}>
-                    Closes: {new Date(e.closes_at).toLocaleString()}
+                  <h3 className="se-item-title">{e.title}</h3>
+                  <p className="se-item-close">
+                    <CalendarClock size={13} />
+                    <span>Closes {new Date(e.closes_at).toLocaleString()}</span>
                   </p>
                 </div>
 
-                <div>
+                <div className="se-item-action">
                   {isLive ? (
-                    <button className="btn btn-brand" onClick={() => onEnterExam(e.id)}>
-                      <ShieldCheck size={16} /> Enter Secure Exam Room
+                    <button className="btn btn-brand se-enter-btn" onClick={() => onEnterExam(e.id)}>
+                      <ShieldCheck size={16} />
+                      <span>Enter Exam Room</span>
                     </button>
                   ) : isDone ? (
-                    <div className="tag tag-ok" style={{ fontSize: '14px', padding: '8px 14px' }}>
-                      Submitted {e.score !== undefined ? `· Score: ${e.score}/${e.max_score}` : ''}
+                    <div className="se-score-pill">
+                      <CheckCircle2 size={15} />
+                      <span>
+                        Submitted{e.score !== undefined ? ` · ${e.score}/${e.max_score}` : ''}
+                      </span>
                     </div>
                   ) : (
-                    <button className="btn btn-ghost" disabled>
+                    <button className="btn btn-ghost se-upcoming-btn" disabled>
                       Upcoming
                     </button>
                   )}
                 </div>
-              </div>
+              </article>
             );
           })
         )}

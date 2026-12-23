@@ -31,6 +31,7 @@ import {
 } from 'lucide-react';
 
 interface LoginProps {
+  initialNotice?: string | null;
   onLoginSuccess: (user: User) => void;
 }
 
@@ -53,6 +54,14 @@ const STATS = [
   { value: '4', label: 'Compilers (C, C++, Java, Python)' },
   { value: 'AI', label: 'Webcam proctoring' }
 ];
+
+const MOBILE_TRUST = [
+  { icon: Code2, value: '154+', label: 'Challenges' },
+  { icon: Terminal, value: '4 Langs', label: 'C · C++ · Java · Py' },
+  { icon: Shield, value: 'AI Live', label: 'Proctoring' }
+];
+
+const IS_DESKTOP = typeof window !== 'undefined' && window.innerWidth > 768;
 
 const PLATFORM_FEATURES = [
   {
@@ -126,7 +135,7 @@ const TRACKS = [
   }
 ];
 
-export const Login: React.FC<LoginProps> = ({ onLoginSuccess }) => {
+export const Login: React.FC<LoginProps> = ({ initialNotice = null, onLoginSuccess }) => {
   const [view, setView] = useState<'login' | 'register'>('login');
   const [showForgotPassword, setShowForgotPassword] = useState(false);
   const [regNo, setRegNo] = useState('');
@@ -135,7 +144,7 @@ export const Login: React.FC<LoginProps> = ({ onLoginSuccess }) => {
   const [capsLock, setCapsLock] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(initialNotice);
 
   // Forced password change state
   const [mustChange, setMustChange] = useState(false);
@@ -231,6 +240,7 @@ export const Login: React.FC<LoginProps> = ({ onLoginSuccess }) => {
             <span className="cr-brand-text">
               Campus <span className="cr-brand-blue">Ready</span>
             </span>
+            <span className="cr-beta-badge" aria-label="Beta version">Beta</span>
           </a>
 
           <nav className="cr-nav-links" aria-label="Primary">
@@ -246,11 +256,32 @@ export const Login: React.FC<LoginProps> = ({ onLoginSuccess }) => {
               className="cr-nav-cta-btn"
               onClick={() => setView('register')}
             >
-              <span>Create Account</span>
+              <span className="cr-cta-full">Create Account</span>
+              <span className="cr-cta-short">Sign up</span>
             </button>
           </div>
         </div>
       </header>
+
+      {/* Mobile Dark Navy Hero Banner */}
+      <div className="cr-m-hero cr-mobile-only">
+        <div className="cr-m-hero-pattern" aria-hidden="true" />
+        <div className="cr-m-hero-glow" aria-hidden="true" />
+        <div className="cr-m-hero-inner">
+          <div className="cr-m-hero-badge">
+            <Sparkles size={12} />
+            <span>Placement &amp; Assessment Portal</span>
+          </div>
+          <h1 className="cr-m-hero-title">
+            {!mustChange ? 'Welcome back' : 'Set a new password'}
+          </h1>
+          <p className="cr-m-hero-sub">
+            {!mustChange
+              ? 'Sign in with your institution credentials to continue.'
+              : 'Choose a new password to activate your account.'}
+          </p>
+        </div>
+      </div>
 
       {/* Main Hero & Login Split View */}
       <main className="cr-auth-main">
@@ -318,6 +349,7 @@ export const Login: React.FC<LoginProps> = ({ onLoginSuccess }) => {
                 <span className="cr-card-logo-text">
                   Campus <span className="cr-brand-blue">Ready</span>
                 </span>
+                <span className="cr-beta-badge small" aria-label="Beta version">Beta</span>
               </div>
 
               {!mustChange ? (
@@ -358,13 +390,13 @@ export const Login: React.FC<LoginProps> = ({ onLoginSuccess }) => {
                         type="text"
                         value={regNo}
                         onChange={(e) => setRegNo(e.target.value)}
-                        placeholder="e.g. STUDENT001 or FACULTY001"
+                        placeholder="e.g. STUDENT001 / FACULTY001"
                         className="cr-input"
                         autoComplete="username"
                         autoCapitalize="characters"
                         spellCheck={false}
                         required
-                        autoFocus
+                        autoFocus={IS_DESKTOP}
                       />
                     </div>
                   </div>
@@ -480,9 +512,52 @@ export const Login: React.FC<LoginProps> = ({ onLoginSuccess }) => {
                 </form>
               )}
             </div>
+
+            {!mustChange && (
+              <div className="cr-m-extras cr-mobile-only">
+                <div className="cr-m-divider">
+                  <span>New to Campus Ready?</span>
+                </div>
+                <button
+                  type="button"
+                  className="cr-m-secondary-btn"
+                  onClick={() => setView('register')}
+                >
+                  Create an account
+                </button>
+
+                <ul className="cr-m-trust">
+                  {MOBILE_TRUST.map(({ icon: Icon, value, label }) => (
+                    <li key={label}>
+                      <span className="cr-m-trust-icon">
+                        <Icon size={16} strokeWidth={2.2} />
+                      </span>
+                      <strong className="cr-m-trust-val">{value}</strong>
+                      <span className="cr-m-trust-lbl">{label}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
           </section>
         </div>
       </main>
+
+      <footer className="cr-m-footer cr-mobile-only">
+        <div className="cr-m-secure">
+          <ShieldCheck size={13} />
+          <span>Beta Version · Secure institutional sign-in</span>
+        </div>
+        <div className="cr-m-footer-links">
+          <span>© {new Date().getFullYear()} CampusReady</span>
+          <span className="bullet">·</span>
+          <a href="#">Terms</a>
+          <span className="bullet">·</span>
+          <a href="#">Privacy</a>
+          <span className="bullet">·</span>
+          <a href="#">Help</a>
+        </div>
+      </footer>
 
       {/* Section 2: Curriculum Tracks */}
       <section id="tracks" className="cr-landing-section">

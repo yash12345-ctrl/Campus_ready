@@ -1,15 +1,192 @@
+/* ==========================================================================
+   Student Proctored Exams List
+   ========================================================================== */
+
+.se-wrap {
+  max-width: 1040px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.se-header {
+  background: #ffffff;
+  border: 1px solid #e4e4e7;
+  border-radius: 14px;
+  padding: 20px 24px;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+
+.se-title {
+  margin: 0 0 4px;
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  color: #0f172a;
+}
+
+.se-sub {
+  margin: 0;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.se-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.se-empty {
+  background: #ffffff;
+  border: 1px solid #e4e4e7;
+  border-radius: 14px;
+  padding: 36px 20px;
+  text-align: center;
+  font-size: 14px;
+  color: var(--muted);
+}
+
 .exam-list-item {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 18px;
-  border-radius: 10px;
-  border: 1px solid var(--line);
-  background: #fff;
-  transition: all 0.15s ease;
+  gap: 18px;
+  padding: 18px 20px;
+  border-radius: 14px;
+  border: 1px solid #e4e4e7;
+  background: #ffffff;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
 .exam-list-item:hover {
   border-color: var(--brand);
   box-shadow: var(--shadow-sm);
+}
+
+.exam-list-item.is-live {
+  border-left: 3px solid var(--brand);
+}
+
+.se-item-body {
+  min-width: 0;
+  flex: 1;
+}
+
+.se-item-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.se-duration {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.se-item-title {
+  margin: 0 0 6px;
+  font-size: 17.5px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: #0f172a;
+  line-height: 1.3;
+}
+
+.se-item-close {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.se-item-action {
+  flex-shrink: 0;
+}
+
+.se-enter-btn {
+  white-space: nowrap;
+}
+
+.se-score-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: var(--ok-soft);
+  color: var(--ok);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* ---------- Mobile (≤ 640px) ---------- */
+@media (max-width: 640px) {
+  .se-wrap {
+    gap: 14px;
+  }
+
+  .se-header {
+    padding: 0;
+    background: transparent;
+    border: none;
+    box-shadow: none;
+  }
+
+  .se-title {
+    font-size: 22px;
+  }
+
+  .se-sub {
+    font-size: 13px;
+    line-height: 1.45;
+  }
+
+  .exam-list-item {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 14px;
+    padding: 16px;
+    border-radius: 16px;
+  }
+
+  .se-item-title {
+    font-size: 16px;
+  }
+
+  .se-item-close {
+    font-size: 12px;
+  }
+
+  .se-item-action {
+    width: 100%;
+    padding-top: 12px;
+    border-top: 1px solid #f0f0f2;
+  }
+
+  .se-enter-btn,
+  .se-upcoming-btn {
+    width: 100%;
+    height: 44px;
+    border-radius: 11px;
+    font-size: 14px;
+  }
+
+  .se-score-pill {
+    width: 100%;
+    height: 40px;
+    border-radius: 10px;
+  }
 }
