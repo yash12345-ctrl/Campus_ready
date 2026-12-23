@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, lazy, Suspense } from 'react';
 import { User } from './types';
 import {
   apiRequest,
@@ -13,18 +13,52 @@ import {
   TOKEN_STORAGE_KEY
 } from './api/client';
 
-import { Login } from './login/Login';
-import { StudentPortal } from './student-portal/StudentPortal';
-import { FacultyPortal } from './faculty-portal/FacultyPortal';
-import { RobotMaze } from './robot-maze/RobotMaze';
-import { ProctoredExam } from './proctored-exam/ProctoredExam';
-import { LiveExamMonitor } from './live-exam-monitor/LiveExamMonitor';
+const Login = lazy(() => import('./login/Login').then((m) => ({ default: m.Login })));
+const StudentPortal = lazy(() =>
+  import('./student-portal/StudentPortal').then((m) => ({ default: m.StudentPortal }))
+);
+const FacultyPortal = lazy(() =>
+  import('./faculty-portal/FacultyPortal').then((m) => ({ default: m.FacultyPortal }))
+);
+const RobotMaze = lazy(() =>
+  import('./robot-maze/RobotMaze').then((m) => ({ default: m.RobotMaze }))
+);
+const ProctoredExam = lazy(() =>
+  import('./proctored-exam/ProctoredExam').then((m) => ({ default: m.ProctoredExam }))
+);
+const LiveExamMonitor = lazy(() =>
+  import('./live-exam-monitor/LiveExamMonitor').then((m) => ({ default: m.LiveExamMonitor }))
+);
 
 const SESSION_REFRESH_INTERVAL_MS = 30 * 60 * 1000; // Check sliding refresh every 30 min
 
+const PageFallback: React.FC = () => (
+  <div
+    style={{
+      height: '100dvh',
+      display: 'grid',
+      placeItems: 'center',
+      background: 'var(--paper, #f8fafc)'
+    }}
+  >
+    <p style={{ color: 'var(--muted, #64748b)', fontWeight: 600, fontSize: '14px' }}>
+      Loading CampusReady…
+    </p>
+  </div>
+);
+
+function readInitialCachedUser(): User | null {
+  const token = getToken();
+  if (!token || isTokenExpired(token)) return null;
+  return getCachedUser();
+}
+
 export const App: React.FC = () => {
-  const [user, setUser] = useState<User | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [user, setUser] = useState<User | null>(readInitialCachedUser);
+  const [loading, setLoading] = useState<boolean>(() => {
+    const token = getToken();
+    return Boolean(token && !isTokenExpired(token) && !readInitialCachedUser());
+  });
   const [sessionNotice, setSessionNotice] = useState<string | null>(null);
   const [globalView, setGlobalView] = useState<'default' | 'maze' | 'exam' | 'monitor'>('default');
   const [activeExamId, setActiveExamId] = useState<number | null>(null);
@@ -73,7 +107,7 @@ export const App: React.FC = () => {
     }
   }, [resetToLogin]);
 
-  // Initial auth check on app boot
+  // Initial auth verification on app boot (non-blocking when cached user exists)
   useEffect(() => {
     void syncCurrentUser(true);
   }, [syncCurrentUser]);
@@ -160,33 +194,21 @@ export const App: React.FC = () => {
   };
 
   if (loading) {
-    return (
-      <div style={{ height: '100vh', display: 'grid', placeItems: 'center', background: 'var(--paper)' }}>
-        <p style={{ color: 'var(--muted)', fontWeight: 600 }}>Loading CampusReady Platform...</p>
-      </div>
-    );
+    return <PageFallback />;
   }
+
+  let screen: React.ReactNode;
 
   if (!user) {
-    return <Login initialNotice={sessionNotice} onLoginSuccess={handleLoginSuccess} />;
-  }
-
-  // Global special views
-  if (globalView === 'maze') {
-    return <RobotMaze onBack={() => setGlobalView('default')} />;
-  }
-
-  if (globalView === 'exam' && activeExamId !== null) {
-    return <ProctoredExam examId={activeExamId} onExit={() => setGlobalView('default')} />;
-  }
-
-  if (globalView === 'monitor' && activeExamId !== null) {
-    return <LiveExamMonitor examId={activeExamId} onBack={() => setGlobalView('default')} />;
-  }
-
-  // Role based dashboards
-  if (user.role === 'faculty') {
-    return (
+    screen = <Login initialNotice={sessionNotice} onLoginSuccess={handleLoginSuccess} />;
+  } else if (globalView === 'maze') {
+    screen = <RobotMaze onBack={() => setGlobalView('default')} />;
+  } else if (globalView === 'exam' && activeExamId !== null) {
+    screen = <ProctoredExam examId={activeExamId} onExit={() => setGlobalView('default')} />;
+  } else if (globalView === 'monitor' && activeExamId !== null) {
+    screen = <LiveExamMonitor examId={activeExamId} onBack={() => setGlobalView('default')} />;
+  } else if (user.role === 'faculty') {
+    screen = (
       <FacultyPortal
         user={user}
         onLogout={handleLogout}
@@ -196,16 +218,18 @@ export const App: React.FC = () => {
         }}
       />
     );
+  } else {
+    screen = (
+      <StudentPortal
+        user={user}
+        onUserUpdated={handleUserUpdated}
+        onLogout={handleLogout}
+        onNavigateGlobal={handleNavigateGlobal}
+      />
+    );
   }
 
-  return (
-    <StudentPortal
-      user={user}
-      onUserUpdated={handleUserUpdated}
-      onLogout={handleLogout}
-      onNavigateGlobal={handleNavigateGlobal}
-    />
-  );
+  return <Suspense fallback={<PageFallback />}>{screen}</Suspense>;
 };
 
 export default App;

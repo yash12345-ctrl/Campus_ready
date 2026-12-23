@@ -73,24 +73,33 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
   }, []);
 
   useEffect(() => {
+    let mounted = true;
     async function loadAuxData() {
-      try {
-        const boardData = await apiRequest<{ top: LeaderboardEntry[]; me: LeaderboardEntry | null; online: number }>('/leaderboard');
-        if (boardData?.top) setLeaderboardTop(boardData.top.slice(0, 5));
-        if (boardData?.me?.rank) setUserRank(boardData.me.rank);
-        if (typeof boardData?.online === 'number') setOnlineCount(Math.max(1, boardData.online));
-      } catch (err) {
-        console.warn('Leaderboard preview fetch failed:', err);
+      const [boardRes, examsRes] = await Promise.allSettled([
+        apiRequest<{ top: LeaderboardEntry[]; me: LeaderboardEntry | null; online: number }>('/leaderboard'),
+        apiRequest<Exam[]>('/exams')
+      ]);
+      if (!mounted) return;
+
+      if (boardRes.status === 'fulfilled' && boardRes.value) {
+        const boardData = boardRes.value;
+        if (boardData.top) setLeaderboardTop(boardData.top.slice(0, 5));
+        if (boardData.me?.rank) setUserRank(boardData.me.rank);
+        if (typeof boardData.online === 'number') setOnlineCount(Math.max(1, boardData.online));
+      } else if (boardRes.status === 'rejected') {
+        console.warn('Leaderboard preview fetch failed:', boardRes.reason);
       }
 
-      try {
-        const examsData = await apiRequest<Exam[]>('/exams');
-        if (Array.isArray(examsData)) setUpcomingExams(examsData.slice(0, 3));
-      } catch (err) {
-        console.warn('Upcoming exams fetch failed:', err);
+      if (examsRes.status === 'fulfilled' && Array.isArray(examsRes.value)) {
+        setUpcomingExams(examsRes.value.slice(0, 3));
+      } else if (examsRes.status === 'rejected') {
+        console.warn('Upcoming exams fetch failed:', examsRes.reason);
       }
     }
-    loadAuxData();
+    void loadAuxData();
+    return () => {
+      mounted = false;
+    };
   }, []);
 
   // Metrics

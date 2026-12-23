@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef, lazy, Suspense } from 'react';
 import './StudentPortal.css';
 import { User, Progress, Topic, Question, Track, DailyStatus } from '../types';
 import { apiRequest } from '../api/client';
@@ -6,20 +6,41 @@ import { apiRequest } from '../api/client';
 import { TopBar } from '../top-bar';
 import { SideBar } from '../side-bar/SideBar';
 import { HomeDashboard } from './home-dashboard/HomeDashboard';
-import { Practice } from '../practice/Practice';
-import { ProblemSolving } from './problem-solving/ProblemSolving';
-import { InterviewPrep } from './interview-prep/InterviewPrep';
-import { MockInterview } from './mock-interview/MockInterview';
-import { Playground } from './playground/Playground';
-import { Leaderboard } from './leaderboard/Leaderboard';
-import { StudentExam } from './student-exam/StudentExam';
-import { MyProgress } from './my-progress/MyProgress';
-import { MySubmissions } from './my-submissions/MySubmissions';
-import { Discuss } from './discuss/Discuss';
-import { Contribute } from './contribute/Contribute';
-import { AccountSettings } from './settings/AccountSettings';
 import { MobileNav } from './mobile-nav/MobileNav';
 import { DesktopRequiredModal } from '../pop-up';
+
+const Practice = lazy(() => import('../practice/Practice').then((m) => ({ default: m.Practice })));
+const ProblemSolving = lazy(() =>
+  import('./problem-solving/ProblemSolving').then((m) => ({ default: m.ProblemSolving }))
+);
+const InterviewPrep = lazy(() =>
+  import('./interview-prep/InterviewPrep').then((m) => ({ default: m.InterviewPrep }))
+);
+const MockInterview = lazy(() =>
+  import('./mock-interview/MockInterview').then((m) => ({ default: m.MockInterview }))
+);
+const Playground = lazy(() =>
+  import('./playground/Playground').then((m) => ({ default: m.Playground }))
+);
+const Leaderboard = lazy(() =>
+  import('./leaderboard/Leaderboard').then((m) => ({ default: m.Leaderboard }))
+);
+const StudentExam = lazy(() =>
+  import('./student-exam/StudentExam').then((m) => ({ default: m.StudentExam }))
+);
+const MyProgress = lazy(() =>
+  import('./my-progress/MyProgress').then((m) => ({ default: m.MyProgress }))
+);
+const MySubmissions = lazy(() =>
+  import('./my-submissions/MySubmissions').then((m) => ({ default: m.MySubmissions }))
+);
+const Discuss = lazy(() => import('./discuss/Discuss').then((m) => ({ default: m.Discuss })));
+const Contribute = lazy(() =>
+  import('./contribute/Contribute').then((m) => ({ default: m.Contribute }))
+);
+const AccountSettings = lazy(() =>
+  import('./settings/AccountSettings').then((m) => ({ default: m.AccountSettings }))
+);
 
 interface StudentPortalProps {
   user: User;
@@ -27,6 +48,15 @@ interface StudentPortalProps {
   onLogout: () => void;
   onNavigateGlobal: (view: string, arg?: any) => void;
 }
+
+const BANK_STALE_MS = 30000; // Avoid redundant /bank fetches within 30s
+const BANK_POLL_MS = 120000; // Poll for newly published faculty questions every 2 min
+
+const TabLoader: React.FC = () => (
+  <div style={{ padding: '48px 16px', textAlign: 'center', color: 'var(--muted)', fontSize: '14px' }}>
+    Loading…
+  </div>
+);
 
 export const StudentPortal: React.FC<StudentPortalProps> = ({
   user,
@@ -51,51 +81,76 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
   const [activeQuestionId, setActiveQuestionId] = useState<string | null>(null);
   const [desktopNotice, setDesktopNotice] = useState<{ label: string; desc?: string } | null>(null);
 
-  const refreshBank = useCallback(async () => {
-    try {
-      const bankRes = await apiRequest<{
-        tracks: Track[];
-        topics: Topic[];
-        items: Question[];
-        daily: string;
-        dailyStatus?: DailyStatus;
-      }>('/bank');
-      if (bankRes?.tracks) setTracks(bankRes.tracks);
-      if (bankRes?.topics) setTopics(bankRes.topics);
-      if (bankRes?.items) setQuestions(bankRes.items);
-      if (bankRes?.daily) setDailyId(bankRes.daily);
-      if (bankRes?.dailyStatus) setDailyStatus(bankRes.dailyStatus);
-    } catch (err) {
-      console.error('Failed to refresh question bank:', err);
+  const bankInFlightRef = useRef<Promise<void> | null>(null);
+  const lastBankFetchRef = useRef<number>(0);
+  const hasMountedRef = useRef<boolean>(false);
+
+  const refreshBank = useCallback(async (force = false) => {
+    const now = Date.now();
+    if (!force && now - lastBankFetchRef.current < BANK_STALE_MS) {
+      return;
     }
+    if (bankInFlightRef.current) {
+      return bankInFlightRef.current;
+    }
+
+    const req = (async () => {
+      try {
+        const bankRes = await apiRequest<{
+          tracks: Track[];
+          topics: Topic[];
+          items: Question[];
+          daily: string;
+          dailyStatus?: DailyStatus;
+        }>('/bank');
+        lastBankFetchRef.current = Date.now();
+        if (bankRes?.tracks) setTracks(bankRes.tracks);
+        if (bankRes?.topics) setTopics(bankRes.topics);
+        if (bankRes?.items) setQuestions(bankRes.items);
+        if (bankRes?.daily) setDailyId(bankRes.daily);
+        if (bankRes?.dailyStatus) setDailyStatus(bankRes.dailyStatus);
+      } catch (err) {
+        console.error('Failed to refresh question bank:', err);
+      } finally {
+        bankInFlightRef.current = null;
+      }
+    })();
+
+    bankInFlightRef.current = req;
+    return req;
   }, []);
 
   useEffect(() => {
+    // Load progress and question bank in parallel (single initial fetch, no waterfall)
     async function loadInitial() {
-      try {
-        const progRes = await apiRequest<Progress>('/progress');
-        if (progRes) setProgress(progRes);
-      } catch (err) {
-        console.error('Failed to load student progress:', err);
-      }
-      await refreshBank();
+      const [progRes] = await Promise.all([
+        apiRequest<Progress>('/progress').catch((err) => {
+          console.error('Failed to load student progress:', err);
+          return null;
+        }),
+        refreshBank(true)
+      ]);
+      if (progRes) setProgress(progRes);
     }
-    loadInitial();
+    void loadInitial();
 
     const onVisible = () => {
       if (document.visibilityState === 'visible') {
-        refreshBank();
+        void refreshBank(false);
       }
     };
-    window.addEventListener('focus', refreshBank);
+    const onFocus = () => {
+      void refreshBank(false);
+    };
+    window.addEventListener('focus', onFocus);
     document.addEventListener('visibilitychange', onVisible);
 
-    // Refresh question bank every 15s while visible so newly published questions appear without manual reload
+    // Refresh question bank every 2 min while visible
     const bankInterval = setInterval(() => {
       if (document.visibilityState === 'visible') {
-        refreshBank();
+        void refreshBank(true);
       }
-    }, 15000);
+    }, BANK_POLL_MS);
 
     // Pulse heartbeat every 60s
     const pulseInterval = setInterval(() => {
@@ -103,16 +158,21 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
     }, 60000);
 
     return () => {
-      window.removeEventListener('focus', refreshBank);
+      window.removeEventListener('focus', onFocus);
       document.removeEventListener('visibilitychange', onVisible);
       clearInterval(bankInterval);
       clearInterval(pulseInterval);
     };
   }, [refreshBank]);
 
+  // On subsequent tab switches (skip initial mount), refresh bank only if stale
   useEffect(() => {
+    if (!hasMountedRef.current) {
+      hasMountedRef.current = true;
+      return;
+    }
     if (activeTab !== 'problem-solving') {
-      refreshBank();
+      void refreshBank(false);
     }
   }, [activeTab, refreshBank]);
 
@@ -229,92 +289,94 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
             />
           )}
 
-          {activeTab === 'practice-topics' && (
-            <Practice
-              topics={topics}
-              questions={questions}
-              progress={progress}
-              selectedTopicId={selectedTopicId}
-              onSelectTopic={setSelectedTopicId}
-              onSelectQuestion={handleSelectQuestion}
-            />
-          )}
+          <Suspense fallback={<TabLoader />}>
+            {activeTab === 'practice-topics' && (
+              <Practice
+                topics={topics}
+                questions={questions}
+                progress={progress}
+                selectedTopicId={selectedTopicId}
+                onSelectTopic={setSelectedTopicId}
+                onSelectQuestion={handleSelectQuestion}
+              />
+            )}
 
-          {activeTab === 'problem-solving' && activeQuestionId && (
-            <ProblemSolving
-              questionId={activeQuestionId}
-              questions={questions}
-              onSelectQuestion={handleSelectQuestion}
-              onBack={() => setActiveTab('practice-topics')}
-              onBackHome={() => {
-                setActiveTab('home');
-                setActiveQuestionId(null);
-              }}
-              onSolvedSuccess={handleSolvedSuccess}
-            />
-          )}
+            {activeTab === 'problem-solving' && activeQuestionId && (
+              <ProblemSolving
+                questionId={activeQuestionId}
+                questions={questions}
+                onSelectQuestion={handleSelectQuestion}
+                onBack={() => setActiveTab('practice-topics')}
+                onBackHome={() => {
+                  setActiveTab('home');
+                  setActiveQuestionId(null);
+                }}
+                onSolvedSuccess={handleSolvedSuccess}
+              />
+            )}
 
-          {activeTab === 'interview-prep' && (
-            <InterviewPrep
-              questions={questions}
-              progress={progress}
-              topics={topics}
-              onStartMock={() => handleNavigateTab('mock-interview')}
-              onSelectQuestion={handleSelectQuestion}
-            />
-          )}
+            {activeTab === 'interview-prep' && (
+              <InterviewPrep
+                questions={questions}
+                progress={progress}
+                topics={topics}
+                onStartMock={() => handleNavigateTab('mock-interview')}
+                onSelectQuestion={handleSelectQuestion}
+              />
+            )}
 
-          {activeTab === 'mock-interview' && (
-            <MockInterview
-              questions={questions.filter((q) => q.interview)}
-              onFinish={() => setActiveTab('interview-prep')}
-              onBackHome={() => setActiveTab('home')}
-            />
-          )}
+            {activeTab === 'mock-interview' && (
+              <MockInterview
+                questions={questions.filter((q) => q.interview)}
+                onFinish={() => setActiveTab('interview-prep')}
+                onBackHome={() => setActiveTab('home')}
+              />
+            )}
 
-          {activeTab === 'playground' && <Playground onBack={() => handleNavigateTab('home')} />}
+            {activeTab === 'playground' && <Playground onBack={() => handleNavigateTab('home')} />}
 
-          {activeTab === 'progress' && (
-            <MyProgress
-              user={user}
-              progress={progress}
-              topics={topics}
-              questions={questions}
-              onProgressUpdated={setProgress}
-              onSelectTopic={handleSelectTopic}
-              onSelectQuestion={handleSelectQuestion}
-              onNavigateTab={(tab) => handleNavigateTab(tab)}
-              onOpenMaze={() => onNavigateGlobal('maze')}
-            />
-          )}
+            {activeTab === 'progress' && (
+              <MyProgress
+                user={user}
+                progress={progress}
+                topics={topics}
+                questions={questions}
+                onProgressUpdated={setProgress}
+                onSelectTopic={handleSelectTopic}
+                onSelectQuestion={handleSelectQuestion}
+                onNavigateTab={(tab) => handleNavigateTab(tab)}
+                onOpenMaze={() => onNavigateGlobal('maze')}
+              />
+            )}
 
-          {activeTab === 'submissions' && (
-            <MySubmissions
-              progress={progress}
-              questions={questions}
-              topics={topics}
-              onSelectQuestion={handleSelectQuestion}
-              onOpenMaze={() => onNavigateGlobal('maze')}
-              onOpenPlayground={() => handleNavigateTab('playground')}
-              onNavigateTab={(tab) => handleNavigateTab(tab)}
-            />
-          )}
+            {activeTab === 'submissions' && (
+              <MySubmissions
+                progress={progress}
+                questions={questions}
+                topics={topics}
+                onSelectQuestion={handleSelectQuestion}
+                onOpenMaze={() => onNavigateGlobal('maze')}
+                onOpenPlayground={() => handleNavigateTab('playground')}
+                onNavigateTab={(tab) => handleNavigateTab(tab)}
+              />
+            )}
 
-          {activeTab === 'discuss' && (
-            <Discuss topics={topics} onSelectTopic={handleSelectTopic} />
-          )}
+            {activeTab === 'discuss' && (
+              <Discuss topics={topics} onSelectTopic={handleSelectTopic} />
+            )}
 
-          {activeTab === 'contribute' && <Contribute topics={topics} />}
+            {activeTab === 'contribute' && <Contribute topics={topics} />}
 
-          {activeTab === 'settings' && (
-            <AccountSettings user={user} onUserUpdated={onUserUpdated} onLogout={onLogout} />
-          )}
+            {activeTab === 'settings' && (
+              <AccountSettings user={user} onUserUpdated={onUserUpdated} onLogout={onLogout} />
+            )}
 
-          {activeTab === 'leaderboard' && <Leaderboard currentRegNo={user.reg_no} />}
+            {activeTab === 'leaderboard' && <Leaderboard currentRegNo={user.reg_no} />}
 
-          {activeTab === 'student-exam' && (
-            <StudentExam onEnterExam={(examId) => onNavigateGlobal('exam', examId)} />
-          )}
+            {activeTab === 'student-exam' && (
+              <StudentExam onEnterExam={(examId) => onNavigateGlobal('exam', examId)} />
+            )}
+          </Suspense>
         </main>
       </div>
 

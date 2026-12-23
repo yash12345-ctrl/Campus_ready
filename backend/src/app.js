@@ -4,6 +4,7 @@ const cors = require('cors');
 const prisma = require('./db/prisma');
 const compiler = require('./modules/compiler/compiler.service');
 const auth = require('./middlewares/auth.middleware');
+const compress = require('./middlewares/compress.middleware');
 const authController = require('./modules/auth/auth.controller');
 
 // Routes
@@ -21,6 +22,7 @@ app.disable('x-powered-by');
 app.set('trust proxy', 1);
 
 app.use(cors({ origin: true, credentials: true }));
+app.use(compress);
 app.use(express.json({ limit: '150kb' }));
 
 app.use((req, res, next) => {
@@ -67,14 +69,30 @@ app.get('/api/health', async (req, res) => {
 });
 
 
-// Serve compiled React build
+// Serve compiled React build with immutable caching for hashed assets
 const path = require('path');
 const distPath = path.resolve(__dirname, '../../frontend/dist');
-app.use(express.static(distPath));
+app.use(
+  '/assets',
+  express.static(path.join(distPath, 'assets'), {
+    maxAge: '1y',
+    immutable: true
+  })
+);
+app.use(
+  express.static(distPath, {
+    setHeaders(res, filePath) {
+      if (filePath.endsWith('index.html')) {
+        res.setHeader('Cache-Control', 'no-cache');
+      }
+    }
+  })
+);
 
 // SPA catch-all fallback
 app.get('*', (req, res, next) => {
   if (req.path.startsWith('/api/')) return next();
+  res.setHeader('Cache-Control', 'no-cache');
   res.sendFile(path.join(distPath, 'index.html'));
 });
 
