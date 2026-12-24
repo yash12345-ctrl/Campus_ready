@@ -4,6 +4,7 @@ import { Question } from '../../types';
 import { Timer, CheckCircle, ArrowRight, ChevronLeft, ChevronRight, Send } from 'lucide-react';
 import { ExamFullscreenPopup } from '../../pop-up';
 import { apiRequest } from '../../api/client';
+import { fetchQuestionsBatch, isFullQuestion } from '../../api/cache';
 
 interface MockInterviewProps {
   questions: Question[];
@@ -23,9 +24,26 @@ export const MockInterview: React.FC<MockInterviewProps> = ({
   const [isFinished, setIsFinished] = useState(false);
 
   useEffect(() => {
-    // Pick 5 random questions for mock test
-    const shuffled = [...questions].sort(() => 0.5 - Math.random()).slice(0, 5);
-    setTestQuestions(shuffled);
+    let cancelled = false;
+    // Pick 5 random questions for mock test and hydrate full details if summaries were passed
+    const picked = [...questions].sort(() => 0.5 - Math.random()).slice(0, 5);
+
+    async function hydrate() {
+      if (picked.length === 0) return;
+      if (picked.every((q) => isFullQuestion(q))) {
+        setTestQuestions(picked);
+        return;
+      }
+      try {
+        const full = await fetchQuestionsBatch(picked.map((q) => q.id));
+        if (!cancelled) {
+          setTestQuestions(full.length > 0 ? full : picked);
+        }
+      } catch {
+        if (!cancelled) setTestQuestions(picked);
+      }
+    }
+    void hydrate();
 
     const timer = setInterval(() => {
       setTimeLeft((prev) => {
@@ -38,7 +56,10 @@ export const MockInterview: React.FC<MockInterviewProps> = ({
       });
     }, 1000);
 
-    return () => clearInterval(timer);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
   }, [questions]);
 
   const mins = Math.floor(timeLeft / 60);

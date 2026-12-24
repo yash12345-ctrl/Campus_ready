@@ -1,24 +1,52 @@
 'use strict';
+const crypto = require('crypto');
 const prisma = require('../../db/prisma');
 const { xpFor } = require('../../config/constants');
 const { today } = require('../../utils/validators');
 const { bust } = require('../../db/cache');
 const studentService = require('./student.service');
+const authService = require('../auth/auth.service');
+const socialService = require('../social/social.service');
 const compiler = require('../compiler/compiler.service');
+
+function sendJsonWithEtag(req, res, payload, cacheControl = 'private, no-cache') {
+  const body = JSON.stringify(payload);
+  const etag = `W/"${crypto.createHash('sha1').update(body).digest('base64url')}"`;
+
+  res.set({
+    'Cache-Control': cacheControl,
+    ETag: etag,
+    Vary: 'Authorization, Accept-Encoding'
+  });
+
+  const inm = String(req.headers['if-none-match'] || '').trim();
+  if (inm) {
+    const tags = inm.split(',').map((t) => t.trim());
+    if (tags.includes('*') || tags.includes(etag) || tags.includes(etag.replace(/^W\//, ''))) {
+      return res.status(304).end();
+    }
+  }
+
+  res.type('application/json').send(body);
+}
 
 async function getBank(req, res) {
   try {
+    const isSummary = req.query.summary === '1' || req.query.summary === 'true';
     const [tracks, topics, items, dailyStatus] = await Promise.all([
       studentService.getAllTracks(),
       studentService.getAllTopics(),
-      studentService.publicItemsForClass(req.user.cls),
+      isSummary
+        ? studentService.summaryItemsForClass(req.user.cls)
+        : studentService.publicItemsForClass(req.user.cls),
       studentService.getDailyChallengeForUser(req.user.id, req.user.cls)
     ]);
 
-    res.json({
+    sendJsonWithEtag(req, res, {
       tracks,
       topics,
       items,
+      summary: isSummary,
       languages: compiler.LANGUAGE_LIST,
       daily: dailyStatus.questionId,
       dailyStatus,
@@ -27,6 +55,164 @@ async function getBank(req, res) {
   } catch (err) {
     console.error('getBank error:', err);
     res.status(500).json({ error: 'Failed to load question bank' });
+  }
+}
+
+async function getStudentBootstrap(req, res) {
+  try {
+    const now = new Date();
+    const examFilter =
+      req.user.cls === null || req.user.cls === undefined
+        ? { class_id: null }
+        : { OR: [{ class_id: null }, { class_id: req.user.cls }] };
+
+    const [user, progressRow, tracks, topics, items, boardRows, exams, examAttempts] =
+      await Promise.all([
+        authService.getMe(req.user.id),
+        prisma.progress.findUnique({
+          where: { user_id: req.user.id },
+          select: {
+            xp: true,
+            completed: true,
+            attempts: true,
+            streak: true,
+            best_streak: true,
+            last_active_date: true
+          }
+        }),
+        studentService.getAllTracks(),
+        studentService.getAllTopics(),
+        studentService.summaryItemsForClass(req.user.cls),
+        socialService.getClassBoard(req.user.cls),
+        prisma.exam.findMany({
+          where: examFilter,
+          select: {
+            id: true,
+            title: true,
+            instructions: true,
+            opens_at: true,
+            closes_at: true,
+            duration_min: true,
+            config: true
+          },
+          orderBy: { opens_at: 'desc' },
+          take: 10
+        }),
+        prisma.examAttempt.findMany({
+          where: { user_id: req.user.id },
+          select: {
+            exam_id: true,
+            status: true,
+            deadline: true,
+            score: true,
+            max_score: true,
+            submitted_at: true
+          }
+        })
+      ]);
+
+    if (!user) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    const progress = progressRow || {
+      xp: 0,
+      completed: [],
+      attempts: 0,
+      streak: 0,
+      best_streak: 0
+    };
+
+    // Pass already-fetched progressRow to avoid a duplicate DB query
+    const dailyStatus = await studentService.getDailyChallengeForUser(
+      req.user.id,
+      req.user.cls,
+      progressRow
+    );
+
+    const meRow = boardRows.find((r) => r.user_id === req.user.id);
+    const attMap = new Map(examAttempts.map((a) => [a.exam_id, a]));
+    const formattedExams = exams.map((e) => {
+      const a = attMap.get(e.id);
+      return {
+        id: e.id,
+        title: e.title,
+        instructions: e.instructions,
+        opens_at: e.opens_at,
+        closes_at: e.closes_at,
+        duration_min: e.duration_min,
+        status:
+          a?.status ||
+          (now < new Date(e.opens_at)
+            ? 'upcoming'
+            : now > new Date(e.closes_at)
+              ? 'closed'
+              : 'open'),
+        score: a?.score,
+        max_score: a?.max_score,
+        submitted_at: a?.submitted_at
+      };
+    });
+
+    sendJsonWithEtag(req, res, {
+      user,
+      progress,
+      tracks,
+      topics,
+      items,
+      summary: true,
+      languages: compiler.LANGUAGE_LIST,
+      daily: dailyStatus.questionId,
+      dailyStatus,
+      date: dailyStatus.date || today(),
+      leaderboard: {
+        top: boardRows.slice(0, 5).map(socialService.publicRow),
+        me: meRow ? socialService.publicRow(meRow) : null,
+        online: boardRows.filter((r) => r.online).length
+      },
+      exams: formattedExams
+    });
+  } catch (err) {
+    console.error('getStudentBootstrap error:', err);
+    res.status(500).json({ error: 'Failed to load student dashboard data' });
+  }
+}
+
+async function getQuestionDetail(req, res) {
+  try {
+    const item = await studentService.findPublicItemFor(req.user, req.params.id);
+    if (!item) {
+      return res.status(404).json({ error: 'Question not found' });
+    }
+    sendJsonWithEtag(req, res, item);
+  } catch (err) {
+    console.error('getQuestionDetail error:', err);
+    res.status(500).json({ error: 'Failed to load question details' });
+  }
+}
+
+async function getQuestionsBatch(req, res) {
+  try {
+    const raw = String(req.query.ids || '').trim();
+    if (!raw) {
+      return res.status(400).json({ error: 'Missing ids query parameter' });
+    }
+    const ids = Array.from(
+      new Set(
+        raw
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean)
+      )
+    ).slice(0, 30);
+
+    const results = await Promise.all(
+      ids.map((id) => studentService.findPublicItemFor(req.user, id))
+    );
+    sendJsonWithEtag(req, res, { items: results.filter(Boolean) });
+  } catch (err) {
+    console.error('getQuestionsBatch error:', err);
+    res.status(500).json({ error: 'Failed to load questions' });
   }
 }
 
@@ -271,6 +457,9 @@ async function getSolution(req, res) {
 
 module.exports = {
   getBank,
+  getStudentBootstrap,
+  getQuestionDetail,
+  getQuestionsBatch,
   getProgress,
   getProgressAnalytics,
   getSubmissions,

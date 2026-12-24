@@ -12,11 +12,14 @@ import {
   SESSION_EXPIRED_EVENT,
   TOKEN_STORAGE_KEY
 } from './api/client';
+import {
+  fetchStudentBootstrap,
+  prefetchStudentBootstrap,
+  resetRuntimeCaches
+} from './api/cache';
+import { Login } from './login/Login';
+import { StudentPortal } from './student-portal/StudentPortal';
 
-const Login = lazy(() => import('./login/Login').then((m) => ({ default: m.Login })));
-const StudentPortal = lazy(() =>
-  import('./student-portal/StudentPortal').then((m) => ({ default: m.StudentPortal }))
-);
 const FacultyPortal = lazy(() =>
   import('./faculty-portal/FacultyPortal').then((m) => ({ default: m.FacultyPortal }))
 );
@@ -29,6 +32,9 @@ const ProctoredExam = lazy(() =>
 const LiveExamMonitor = lazy(() =>
   import('./live-exam-monitor/LiveExamMonitor').then((m) => ({ default: m.LiveExamMonitor }))
 );
+
+// Kick off student bootstrap fetch immediately on page load before React finishes mounting
+prefetchStudentBootstrap();
 
 const SESSION_REFRESH_INTERVAL_MS = 30 * 60 * 1000; // Check sliding refresh every 30 min
 
@@ -64,6 +70,7 @@ export const App: React.FC = () => {
   const [activeExamId, setActiveExamId] = useState<number | null>(null);
 
   const resetToLogin = useCallback((notice: string | null = null) => {
+    resetRuntimeCaches();
     setUser(null);
     setGlobalView('default');
     setActiveExamId(null);
@@ -85,12 +92,23 @@ export const App: React.FC = () => {
     }
 
     try {
-      const me = await apiRequest<User>('/me');
-      setUser(me);
-      setCachedUser(me);
-      setSessionNotice(null);
-      // Extend sliding session in background if approaching expiry
-      void refreshSessionIfNeeded(false);
+      const cached = getCachedUser();
+      // For returning students on initial boot, reuse the single /student/bootstrap request instead of firing /me separately
+      if (isInitialBoot && cached?.role === 'student') {
+        const boot = await fetchStudentBootstrap(false);
+        if (boot.user) {
+          setUser(boot.user);
+          setCachedUser(boot.user);
+        }
+        setSessionNotice(null);
+        void refreshSessionIfNeeded(false);
+      } else {
+        const me = await apiRequest<User>('/me');
+        setUser(me);
+        setCachedUser(me);
+        setSessionNotice(null);
+        void refreshSessionIfNeeded(false);
+      }
     } catch (err) {
       if (err instanceof ApiError && err.isAuthError) {
         clearToken();

@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import './FacultyPortal.css';
 import { User } from '../types';
 import { apiRequest } from '../api/client';
+import { readFacultyCache, writeFacultyCache } from '../api/cache';
 
 import { FacultyTopBar } from './faculty-topbar/FacultyTopBar';
 import { FacultySideBar } from './faculty-sidebar/FacultySideBar';
@@ -20,26 +21,40 @@ export const FacultyPortal: React.FC<FacultyPortalProps> = ({
   onLogout
 }) => {
   const [activeTab, setActiveTab] = useState('students');
-  const [classes, setClasses] = useState<any[]>([]);
   const [selectedClassId, setSelectedClassId] = useState<string>('all');
-  const [overview, setOverview] = useState<any>(null);
+  const initialCache = readFacultyCache(user, 'all');
+  const [classes, setClasses] = useState<any[]>(() => initialCache?.classes || []);
+  const [overview, setOverview] = useState<any>(() => initialCache?.overview || null);
   const [refreshKey, setRefreshKey] = useState(0);
 
   useEffect(() => {
+    let active = true;
+    const cached = readFacultyCache(user, selectedClassId);
+    if (cached) {
+      if (Array.isArray(cached.classes)) setClasses(cached.classes);
+      if (cached.overview) setOverview(cached.overview);
+    }
+
     async function loadData() {
       try {
         const [clsList, ov] = await Promise.all([
           apiRequest('/faculty/classes'),
           apiRequest(`/faculty/overview?class=${selectedClassId === 'all' ? 'all' : selectedClassId}`)
         ]);
-        setClasses(Array.isArray(clsList) ? clsList : []);
+        if (!active) return;
+        const safeClasses = Array.isArray(clsList) ? clsList : [];
+        setClasses(safeClasses);
         setOverview(ov);
+        writeFacultyCache(user, selectedClassId, { classes: safeClasses, overview: ov });
       } catch (err) {
         console.error(err);
       }
     }
-    loadData();
-  }, [selectedClassId, user.class_id, refreshKey]);
+    void loadData();
+    return () => {
+      active = false;
+    };
+  }, [selectedClassId, user, refreshKey]);
 
   const students = overview?.students || [];
 

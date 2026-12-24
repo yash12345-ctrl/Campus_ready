@@ -1,6 +1,6 @@
 'use strict';
 const prisma = require('../../db/prisma');
-const { cached } = require('../../db/cache');
+const { cached, bustPrefix } = require('../../db/cache');
 const { xpFor } = require('../../config/constants');
 const { APP_TIMEZONE } = require('../../config/env');
 const { today } = require('../../utils/validators');
@@ -8,6 +8,16 @@ const crypto = require('crypto');
 const compiler = require('../compiler/compiler.service');
 
 const DAILY_BONUS_XP = 15;
+const TRACK_TOPIC_TTL_MS = 15 * 60 * 1000; // 15 min (busted on writes)
+const ITEMS_TTL_MS = 10 * 60 * 1000;       // 10 min (busted on writes)
+const DAILY_ASSIGN_TTL_MS = 10 * 60 * 1000; // 10 min per user/day
+
+function makePreview(text, maxLen = 180) {
+  if (!text) return '';
+  const compact = String(text).replace(/\s+/g, ' ').trim();
+  if (compact.length <= maxLen) return compact;
+  return compact.slice(0, maxLen - 1).trimEnd() + '…';
+}
 
 function dateInTz(offsetDays = 0) {
   const d = new Date(Date.now() + offsetDays * 86400000);
@@ -61,13 +71,13 @@ function formatQuestion(q) {
 }
 
 async function getAllTracks() {
-  return cached('tracks', 60000, async () => {
+  return cached('tracks', TRACK_TOPIC_TTL_MS, async () => {
     return prisma.track.findMany({ orderBy: { id: 'asc' } });
   });
 }
 
 async function getAllTopics() {
-  return cached('topics', 60000, async () => {
+  return cached('topics', TRACK_TOPIC_TTL_MS, async () => {
     const topics = await prisma.topic.findMany({ orderBy: { id: 'asc' } });
     return topics.map((t) => ({
       id: t.id,
@@ -82,7 +92,7 @@ async function getAllTopics() {
 async function findItem(slugOrId) {
   if (!slugOrId) return null;
   const key = String(slugOrId);
-  const index = await cached('items:index', 30000, async () => {
+  const index = await cached('items:index', ITEMS_TTL_MS, async () => {
     const all = await itemsForClass(null);
     const byKey = new Map();
     for (const it of all) {
@@ -113,7 +123,7 @@ async function itemsForClass(cls) {
       ? 'items:all'
       : `items:cls:${Number(cls)}`;
 
-  return cached(cacheKey, 30000, async () => {
+  return cached(cacheKey, ITEMS_TTL_MS, async () => {
     const where =
       cls === null || cls === undefined || cls === ''
         ? { active: true }
@@ -133,10 +143,45 @@ async function publicItemsForClass(cls) {
       ? 'publicItems:all'
       : `publicItems:cls:${Number(cls)}`;
 
-  return cached(cacheKey, 30000, async () => {
+  return cached(cacheKey, ITEMS_TTL_MS, async () => {
     const items = await itemsForClass(cls);
     return items.map(publicItem);
   });
+}
+
+function summaryItem(it) {
+  return {
+    id: it.id,
+    db_id: it.db_id,
+    slug: it.slug,
+    custom: it.custom,
+    class_id: it.class_id,
+    type: it.type,
+    topic: it.topic,
+    level: it.level,
+    title: it.title,
+    interview: it.interview,
+    xp: xpFor(it),
+    hidden: it.tests ? it.tests.length : 0,
+    preview: makePreview(it.type === 'mcq' ? it.q : it.statement)
+  };
+}
+
+async function summaryItemsForClass(cls) {
+  const cacheKey =
+    cls === null || cls === undefined || cls === ''
+      ? 'summaryItems:all'
+      : `summaryItems:cls:${Number(cls)}`;
+
+  return cached(cacheKey, ITEMS_TTL_MS, async () => {
+    const items = await itemsForClass(cls);
+    return items.map(summaryItem);
+  });
+}
+
+async function findPublicItemFor(user, id) {
+  const it = await findItemFor(user, id);
+  return it ? publicItem(it) : null;
 }
 
 async function findItemFor(user, id) {
@@ -149,45 +194,45 @@ async function dailyId(userId = null, cls = null) {
   return info.questionId || '';
 }
 
-async function getDailyChallengeForUser(userId, cls = null) {
-  const todayStr = today(APP_TIMEZONE);
-  const yesterdayStr = dateInTz(-1);
+async function resolveDailySlugForUser(userId, cls, todayStr, completedSet) {
+  const scopeKey = cls === null || cls === undefined || cls === '' ? 'all' : String(Number(cls));
+  const cacheKey = `dailyAssign:${userId || 'global'}:${scopeKey}:${todayStr}`;
 
-  const [classItems, progress, recentAssigned] = await Promise.all([
-    itemsForClass(cls),
-    userId
-      ? prisma.progress.findUnique({
-          where: { user_id: userId },
-          select: { completed: true, streak: true, best_streak: true, last_active_date: true }
-        })
-      : Promise.resolve(null),
-    userId
-      ? prisma.event.findMany({
-          where: { user_id: userId, type: 'daily-assigned' },
-          orderBy: { created_at: 'desc' },
-          take: 20,
-          select: { activity_id: true, metadata: true }
-        })
-      : Promise.resolve([])
-  ]);
+  return cached(cacheKey, DAILY_ASSIGN_TTL_MS, async () => {
+    const [classItems, recentAssigned] = await Promise.all([
+      itemsForClass(cls),
+      userId
+        ? prisma.event.findMany({
+            where: { user_id: userId, type: 'daily-assigned' },
+            orderBy: { created_at: 'desc' },
+            take: 20,
+            select: { activity_id: true, metadata: true }
+          })
+        : Promise.resolve([])
+    ]);
 
-  const allItems =
-    cls === null || cls === undefined || cls === ''
-      ? classItems.filter((i) => i.class_id === null && i.slug)
-      : classItems.filter((i) => i.slug);
+    const allItems =
+      cls === null || cls === undefined || cls === ''
+        ? classItems.filter((i) => i.class_id === null && i.slug)
+        : classItems.filter((i) => i.slug);
 
-  const activeSet = new Set(allItems.map((i) => i.slug));
-  const completedList = progress?.completed || [];
-  const completedSet = new Set(completedList);
+    const activeSet = new Set(allItems.map((i) => i.slug));
 
-  // 1. Reuse today's already-locked assignment if still active
-  let chosenSlug = '';
-  const lockedToday = recentAssigned.find(
-    (ev) => ev.metadata && typeof ev.metadata === 'object' && ev.metadata.date === todayStr && ev.activity_id && activeSet.has(ev.activity_id)
-  );
-  if (lockedToday) {
-    chosenSlug = lockedToday.activity_id;
-  } else if (allItems.length > 0) {
+    // 1. Reuse today's already-locked assignment if still active
+    const lockedToday = recentAssigned.find(
+      (ev) =>
+        ev.metadata &&
+        typeof ev.metadata === 'object' &&
+        ev.metadata.date === todayStr &&
+        ev.activity_id &&
+        activeSet.has(ev.activity_id)
+    );
+    if (lockedToday) {
+      return lockedToday.activity_id;
+    }
+
+    if (allItems.length === 0) return '';
+
     // 2. Build personalized candidate pool: prefer unsolved & not assigned in last 14 days
     const recentSlugs = new Set(recentAssigned.slice(0, 14).map((ev) => ev.activity_id).filter(Boolean));
     const tier1 = allItems.filter((i) => !completedSet.has(i.slug) && !recentSlugs.has(i.slug));
@@ -197,7 +242,7 @@ async function getDailyChallengeForUser(userId, cls = null) {
     // 3. Deterministic per-(user, date) pseudo-random pick via SHA-256
     const seed = `campusready:daily:${userId || 'global'}:${todayStr}`;
     const hash = crypto.createHash('sha256').update(seed).digest().readUInt32BE(0);
-    chosenSlug = pool[hash % pool.length].slug;
+    const chosenSlug = pool[hash % pool.length].slug;
 
     if (userId && chosenSlug) {
       await prisma.event
@@ -211,7 +256,28 @@ async function getDailyChallengeForUser(userId, cls = null) {
         })
         .catch(() => {});
     }
-  }
+
+    return chosenSlug;
+  });
+}
+
+async function getDailyChallengeForUser(userId, cls = null, existingProgress = undefined) {
+  const todayStr = today(APP_TIMEZONE);
+  const yesterdayStr = dateInTz(-1);
+
+  const progress =
+    existingProgress !== undefined
+      ? existingProgress
+      : userId
+        ? await prisma.progress.findUnique({
+            where: { user_id: userId },
+            select: { completed: true, streak: true, best_streak: true, last_active_date: true }
+          })
+        : null;
+
+  const completedList = progress?.completed || [];
+  const completedSet = new Set(completedList);
+  const chosenSlug = await resolveDailySlugForUser(userId, cls, todayStr, completedSet);
 
   const dailyTagToday = `daily-${todayStr}`;
   const dailyTagYesterday = `daily-${yesterdayStr}`;
@@ -280,7 +346,7 @@ async function touch(userId, activity, points, success) {
 
   // Check if this submission solved today's assigned daily streak challenge
   if (success) {
-    const dailyInfo = await getDailyChallengeForUser(userId);
+    const dailyInfo = await getDailyChallengeForUser(userId, null, p);
     const dailyTagToday = `daily-${todayStr}`;
     const dailyTagYesterday = `daily-${yesterdayStr}`;
 
@@ -318,7 +384,18 @@ async function touch(userId, activity, points, success) {
     }
   });
 
+  bustPrefix('faculty:overview:');
   return { awarded, dailyBonus, progress: updated };
+}
+
+async function warmCaches() {
+  await Promise.all([
+    getAllTracks(),
+    getAllTopics(),
+    itemsForClass(null),
+    publicItemsForClass(null),
+    summaryItemsForClass(null)
+  ]);
 }
 
 async function record(userId, activityId, kind, result, score, extras = {}) {
@@ -346,11 +423,15 @@ module.exports = {
   findItem,
   itemsForClass,
   publicItemsForClass,
+  summaryItem,
+  summaryItemsForClass,
   findItemFor,
+  findPublicItemFor,
   dailyId,
   getDailyChallengeForUser,
   publicItem,
   touch,
   record,
-  visibleTo
+  visibleTo,
+  warmCaches
 };

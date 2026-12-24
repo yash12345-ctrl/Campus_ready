@@ -3,6 +3,11 @@ import './ProblemSolving.css';
 import { Question, Progress } from '../../types';
 import { apiRequest } from '../../api/client';
 import {
+  fetchQuestionDetail,
+  getCachedQuestionDetail,
+  isFullQuestion
+} from '../../api/cache';
+import {
   ArrowLeft,
   ArrowRight,
   CheckCircle2,
@@ -92,21 +97,35 @@ export const ProblemSolving: React.FC<ProblemSolvingProps> = ({
     setShowHint(false);
     setError(null);
 
+    let cancelled = false;
+
     async function load() {
       try {
-        // Use already-loaded items immediately if present, otherwise fetch /bank
-        let items = propQuestions && propQuestions.length > 0 ? propQuestions : bankItems;
-        if (!items.length || !items.some((i) => i.id === questionId)) {
+        const items = propQuestions && propQuestions.length > 0 ? propQuestions : bankItems;
+        const summaryOrFull = items.find((item) => item.id === questionId) || null;
+        const cachedFull = getCachedQuestionDetail(questionId);
+
+        let fullQ: Question | null = cachedFull || (isFullQuestion(summaryOrFull) ? summaryOrFull : null);
+
+        if (!fullQ) {
           setLoading(true);
-          const bank = await apiRequest<{ items: Question[] }>('/bank');
-          items = bank.items || [];
-          setBankItems(items);
+          try {
+            fullQ = await fetchQuestionDetail(questionId);
+          } catch {
+            // Fallback to /bank if backend hasn't registered /questions/:id
+            const bank = await apiRequest<{ items: Question[] }>('/bank');
+            const bankList = bank.items || [];
+            if (!cancelled) setBankItems(bankList);
+            fullQ = bankList.find((item) => item.id === questionId) || null;
+          }
         }
-        const q = items.find((item) => item.id === questionId);
-        if (q) {
-          setQuestion(q);
+
+        if (cancelled) return;
+
+        if (fullQ) {
+          setQuestion(fullQ);
           const initial =
-            q.starter ||
+            fullQ.starter ||
             '#include <stdio.h>\n\nint main(void) {\n    printf("Hello World\\n");\n    return 0;\n}\n';
           setStarterCode(initial);
           setSourceCode(initial);
@@ -114,12 +133,15 @@ export const ProblemSolving: React.FC<ProblemSolvingProps> = ({
           setError('Question not found');
         }
       } catch (err: any) {
-        setError(err.message);
+        if (!cancelled) setError(err.message);
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     }
-    load();
+    void load();
+    return () => {
+      cancelled = true;
+    };
   }, [questionId]);
 
   useEffect(() => {

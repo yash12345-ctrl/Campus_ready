@@ -1,7 +1,13 @@
 import React, { useState, useEffect, useCallback, useRef, lazy, Suspense } from 'react';
 import './StudentPortal.css';
-import { User, Progress, Topic, Question, Track, DailyStatus } from '../types';
+import { User, Progress, Topic, Question, Track, DailyStatus, Exam } from '../types';
 import { apiRequest } from '../api/client';
+import {
+  fetchStudentBootstrap,
+  readStudentBootstrapCache,
+  writeStudentBootstrapCache,
+  StudentBootstrapLeaderboard
+} from '../api/cache';
 
 import { TopBar } from '../top-bar';
 import { SideBar } from '../side-bar/SideBar';
@@ -64,19 +70,34 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
   onLogout,
   onNavigateGlobal
 }) => {
+  const initialCacheRef = useRef(readStudentBootstrapCache(user));
+  const initialCache = initialCacheRef.current;
+
   const [activeTab, setActiveTab] = useState<string>('home');
-  const [progress, setProgress] = useState<Progress>({
-    xp: 0,
-    completed: [],
-    attempts: 0,
-    streak: 0,
-    best_streak: 0
-  });
-  const [topics, setTopics] = useState<Topic[]>([]);
-  const [tracks, setTracks] = useState<Track[]>([]);
-  const [questions, setQuestions] = useState<Question[]>([]);
-  const [dailyId, setDailyId] = useState<string>('');
-  const [dailyStatus, setDailyStatus] = useState<DailyStatus | null>(null);
+  const [initialLoading, setInitialLoading] = useState<boolean>(() => !initialCache);
+  const [progress, setProgress] = useState<Progress>(
+    () =>
+      initialCache?.progress || {
+        xp: 0,
+        completed: [],
+        attempts: 0,
+        streak: 0,
+        best_streak: 0
+      }
+  );
+  const [topics, setTopics] = useState<Topic[]>(() => initialCache?.topics || []);
+  const [tracks, setTracks] = useState<Track[]>(() => initialCache?.tracks || []);
+  const [questions, setQuestions] = useState<Question[]>(() => initialCache?.items || []);
+  const [dailyId, setDailyId] = useState<string>(() => initialCache?.daily || '');
+  const [dailyStatus, setDailyStatus] = useState<DailyStatus | null>(
+    () => initialCache?.dailyStatus || null
+  );
+  const [leaderboard, setLeaderboard] = useState<StudentBootstrapLeaderboard | null>(
+    () => initialCache?.leaderboard || null
+  );
+  const [upcomingExams, setUpcomingExams] = useState<Exam[] | null>(
+    () => initialCache?.exams || null
+  );
   const [selectedTopicId, setSelectedTopicId] = useState<string | null>(null);
   const [activeQuestionId, setActiveQuestionId] = useState<string | null>(null);
   const [desktopNotice, setDesktopNotice] = useState<{ label: string; desc?: string } | null>(null);
@@ -84,6 +105,35 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
   const bankInFlightRef = useRef<Promise<void> | null>(null);
   const lastBankFetchRef = useRef<number>(0);
   const hasMountedRef = useRef<boolean>(false);
+
+  const persistSnapshot = useCallback(
+    (patch: Partial<{
+      progress: Progress;
+      tracks: Track[];
+      topics: Topic[];
+      items: Question[];
+      daily: string;
+      dailyStatus: DailyStatus | null;
+      leaderboard: StudentBootstrapLeaderboard | undefined;
+      exams: Exam[] | undefined;
+    }>) => {
+      const prev = readStudentBootstrapCache(user);
+      writeStudentBootstrapCache(user, {
+        user,
+        progress: patch.progress ?? prev?.progress ?? progress,
+        tracks: patch.tracks ?? prev?.tracks ?? tracks,
+        topics: patch.topics ?? prev?.topics ?? topics,
+        items: patch.items ?? prev?.items ?? questions,
+        summary: true,
+        daily: patch.daily ?? prev?.daily ?? dailyId,
+        dailyStatus:
+          patch.dailyStatus !== undefined ? patch.dailyStatus : (prev?.dailyStatus ?? dailyStatus),
+        leaderboard: patch.leaderboard ?? prev?.leaderboard ?? leaderboard ?? undefined,
+        exams: patch.exams ?? prev?.exams ?? upcomingExams ?? undefined
+      });
+    },
+    [user, progress, tracks, topics, questions, dailyId, dailyStatus, leaderboard, upcomingExams]
+  );
 
   const refreshBank = useCallback(async (force = false) => {
     const now = Date.now();
@@ -102,13 +152,35 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
           items: Question[];
           daily: string;
           dailyStatus?: DailyStatus;
-        }>('/bank');
+        }>('/bank?summary=1');
         lastBankFetchRef.current = Date.now();
         if (bankRes?.tracks) setTracks(bankRes.tracks);
         if (bankRes?.topics) setTopics(bankRes.topics);
         if (bankRes?.items) setQuestions(bankRes.items);
         if (bankRes?.daily) setDailyId(bankRes.daily);
         if (bankRes?.dailyStatus) setDailyStatus(bankRes.dailyStatus);
+
+        const prev = readStudentBootstrapCache(user);
+        if (bankRes?.items) {
+          writeStudentBootstrapCache(user, {
+            user,
+            progress: prev?.progress || {
+              xp: 0,
+              completed: [],
+              attempts: 0,
+              streak: 0,
+              best_streak: 0
+            },
+            tracks: bankRes.tracks || prev?.tracks || [],
+            topics: bankRes.topics || prev?.topics || [],
+            items: bankRes.items,
+            summary: true,
+            daily: bankRes.daily || prev?.daily || '',
+            dailyStatus: bankRes.dailyStatus ?? prev?.dailyStatus ?? null,
+            leaderboard: prev?.leaderboard,
+            exams: prev?.exams
+          });
+        }
       } catch (err) {
         console.error('Failed to refresh question bank:', err);
       } finally {
@@ -118,19 +190,30 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
 
     bankInFlightRef.current = req;
     return req;
-  }, []);
+  }, [user]);
 
   useEffect(() => {
-    // Load progress and question bank in parallel (single initial fetch, no waterfall)
+    let active = true;
+    // Single bootstrap round-trip (joins the prefetch started in App.tsx with zero duplicate request)
     async function loadInitial() {
-      const [progRes] = await Promise.all([
-        apiRequest<Progress>('/progress').catch((err) => {
-          console.error('Failed to load student progress:', err);
-          return null;
-        }),
-        refreshBank(true)
-      ]);
-      if (progRes) setProgress(progRes);
+      try {
+        const boot = await fetchStudentBootstrap(false);
+        if (!active || !boot) return;
+        lastBankFetchRef.current = Date.now();
+        if (boot.user && onUserUpdated) onUserUpdated(boot.user);
+        if (boot.progress) setProgress(boot.progress);
+        if (boot.tracks) setTracks(boot.tracks);
+        if (boot.topics) setTopics(boot.topics);
+        if (boot.items) setQuestions(boot.items);
+        if (boot.daily) setDailyId(boot.daily);
+        if (boot.dailyStatus !== undefined) setDailyStatus(boot.dailyStatus || null);
+        if (boot.leaderboard) setLeaderboard(boot.leaderboard);
+        if (boot.exams) setUpcomingExams(boot.exams);
+      } catch (err) {
+        console.error('Failed to bootstrap student portal:', err);
+      } finally {
+        if (active) setInitialLoading(false);
+      }
     }
     void loadInitial();
 
@@ -158,12 +241,13 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
     }, 60000);
 
     return () => {
+      active = false;
       window.removeEventListener('focus', onFocus);
       document.removeEventListener('visibilitychange', onVisible);
       clearInterval(bankInterval);
       clearInterval(pulseInterval);
     };
-  }, [refreshBank]);
+  }, [refreshBank, onUserUpdated]);
 
   // On subsequent tab switches (skip initial mount), refresh bank only if stale
   useEffect(() => {
@@ -194,32 +278,33 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
   };
 
   const handleSolvedSuccess = (awarded: number, updatedProgress?: Progress, dailyBonus?: number) => {
-    if (updatedProgress) {
-      setProgress(updatedProgress);
-    } else {
-      setProgress((prev) => ({
-        ...prev,
-        xp: prev.xp + awarded,
-        completed: activeQuestionId && !prev.completed.includes(activeQuestionId)
-          ? [...prev.completed, activeQuestionId]
-          : prev.completed
-      }));
+    const nextProgress: Progress = updatedProgress
+      ? updatedProgress
+      : {
+          ...progress,
+          xp: progress.xp + awarded,
+          completed:
+            activeQuestionId && !progress.completed.includes(activeQuestionId)
+              ? [...progress.completed, activeQuestionId]
+              : progress.completed
+        };
+
+    setProgress(nextProgress);
+
+    let nextDailyStatus = dailyStatus;
+    if (dailyBonus && dailyBonus > 0 && dailyStatus) {
+      nextDailyStatus = {
+        ...dailyStatus,
+        completedToday: true,
+        streak: updatedProgress?.streak ?? dailyStatus.streak + 1,
+        weekHistory: dailyStatus.weekHistory.map((d) =>
+          d.isToday ? { ...d, completed: true } : d
+        )
+      };
+      setDailyStatus(nextDailyStatus);
     }
 
-    if (dailyBonus && dailyBonus > 0) {
-      setDailyStatus((prev) =>
-        prev
-          ? {
-              ...prev,
-              completedToday: true,
-              streak: updatedProgress?.streak ?? prev.streak + 1,
-              weekHistory: prev.weekHistory.map((d) =>
-                d.isToday ? { ...d, completed: true } : d
-              )
-            }
-          : prev
-      );
-    }
+    persistSnapshot({ progress: nextProgress, dailyStatus: nextDailyStatus });
   };
 
   const handleNavigateTab = (tab: string, resetTopic = false) => {
@@ -283,6 +368,9 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
               tracks={tracks}
               dailyQuestion={questions.find((q) => q.id === dailyId)}
               dailyStatus={dailyStatus}
+              initialLoading={initialLoading}
+              initialLeaderboard={leaderboard}
+              initialExams={upcomingExams}
               onSelectTopic={handleSelectTopic}
               onSelectQuestion={handleSelectQuestion}
               onNavigate={(tab) => handleNavigateTab(tab)}

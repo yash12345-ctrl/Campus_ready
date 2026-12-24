@@ -1,6 +1,7 @@
 'use strict';
 const prisma = require('../../db/prisma');
 const { hashPassword } = require('../../utils/crypto');
+const { bust, bustPrefix } = require('../../db/cache');
 
 async function getClasses() {
   return prisma.class.findMany({
@@ -69,6 +70,8 @@ async function importStudentsCsv(classId, csvText) {
     }
   }
 
+  bust('board');
+  bustPrefix('faculty:overview:');
   return { created: created.length, moved: moved.length };
 }
 

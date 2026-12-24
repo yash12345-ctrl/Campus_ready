@@ -4,7 +4,7 @@ const { cached } = require('../../db/cache');
 const { decryptField } = require('../../utils/crypto');
 
 async function getFullBoard() {
-  return cached('board', 15000, async () => {
+  return cached('board', 30000, async () => {
     const rows = await prisma.$queryRaw`
       SELECT 
         u.id as user_id,

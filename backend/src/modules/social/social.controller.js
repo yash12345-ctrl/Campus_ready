@@ -2,6 +2,7 @@
 const prisma = require('../../db/prisma');
 const socialService = require('./social.service');
 const { limited } = require('../../middlewares/rateLimiter');
+const { bust, bustPrefix } = require('../../db/cache');
 
 const lastPulse = new Map();
 
@@ -560,6 +561,9 @@ async function reviewContribution(req, res) {
           create: { user_id: existing.user_id, xp: 25, completed: [], attempts: 0, streak: 0, best_streak: 0 }
         })
         .catch(() => {});
+
+      bust('board', 'topics', 'tracks');
+      bustPrefix('items:', 'publicItems:', 'summaryItems:', 'faculty:overview:');
     }
 
     res.json(formatContribution(updated, req.user));

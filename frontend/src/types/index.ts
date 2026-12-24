@@ -49,6 +49,7 @@ export interface Question {
   topic: string;
   level: number;
   xp: number;
+  preview?: string;
   statement?: string;
   q?: string;
   code?: string;

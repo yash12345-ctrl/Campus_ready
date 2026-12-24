@@ -83,6 +83,13 @@ export function clearToken() {
   try {
     localStorage.removeItem(TOKEN_STORAGE_KEY);
     localStorage.removeItem(USER_STORAGE_KEY);
+    // Clear any cached dashboard payloads scoped to the previous user
+    for (let i = localStorage.length - 1; i >= 0; i--) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith('cq_cache:')) {
+        localStorage.removeItem(k);
+      }
+    }
     sessionStorage.removeItem(TOKEN_STORAGE_KEY);
     sessionStorage.removeItem(USER_STORAGE_KEY);
   } catch {

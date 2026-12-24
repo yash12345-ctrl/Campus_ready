@@ -54,6 +54,7 @@ model User {
 
   @@index([email_hash])
   @@index([phone_hash])
+  @@index([role, active])
   @@map("cq_users")
 }
 
@@ -135,6 +136,8 @@ model Event {
   user        User     @relation(fields: [user_id], references: [id], onDelete: Cascade)
 
   @@index([user_id, created_at(sort: Desc)])
+  @@index([user_id, type, created_at(sort: Desc)])
+  @@index([type])
   @@map("cq_events")
 }
 
@@ -186,6 +189,8 @@ model Question {
   lang        String?
   created_at  DateTime @default(now())
 
+  @@index([active, class_id])
+  @@index([topic])
   @@map("cq_questions")
 }
 
@@ -205,6 +210,7 @@ model Exam {
   class        Class?        @relation(fields: [class_id], references: [id], onDelete: SetNull)
   attempts     ExamAttempt[]
 
+  @@index([class_id, opens_at(sort: Desc)])
   @@map("cq_exams")
 }
 
@@ -235,6 +241,8 @@ model ExamAttempt {
   user             User       @relation(fields: [user_id], references: [id], onDelete: Cascade)
   flags            ExamFlag[]
 
+  @@index([user_id])
+  @@index([exam_id, user_id])
   @@map("cq_exam_attempts")
 }
 

@@ -1396,3 +1396,93 @@
     font-size: 13.5px;
   }
 }
+
+/* ---------- Loading skeletons (first load without local cache) ---------- */
+@keyframes hdShimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.hd-skel {
+  display: block;
+  border-radius: 6px;
+  background: linear-gradient(90deg, #eef2f7 25%, #e2e8f0 50%, #eef2f7 75%);
+  background-size: 200% 100%;
+  animation: hdShimmer 1.3s ease-in-out infinite;
+}
+
+.hd-skel-val {
+  height: 28px;
+  width: 62%;
+  margin: 6px 0 8px;
+}
+
+.hd-skel-bar {
+  height: 5px;
+  width: 100%;
+  margin-bottom: 8px;
+}
+
+.hd-skel-sub {
+  height: 12px;
+  width: 74%;
+}
+
+.hd-skel-sm {
+  height: 12px;
+  width: 42%;
+  margin-bottom: 10px;
+}
+
+.hd-skel-title {
+  height: 20px;
+  width: 78%;
+  margin-bottom: 10px;
+}
+
+.hd-skel-line {
+  height: 13px;
+  width: 100%;
+  margin-bottom: 8px;
+  flex: 1;
+}
+
+.hd-skel-line.short {
+  width: 68%;
+  margin-bottom: 0;
+}
+
+.hd-skel-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 18px;
+}
+
+.hd-skel-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.hd-skel-row .hd-skel-line {
+  margin-bottom: 0;
+}
+
+.hd-skel-dot {
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.hd-skel-pill {
+  width: 44px;
+  height: 16px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}

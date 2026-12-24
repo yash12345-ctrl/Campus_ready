@@ -2,8 +2,10 @@
 const prisma = require('../../db/prisma');
 const studentService = require('../student/student.service');
 const socialService = require('../social/social.service');
-const { bust, bustPrefix } = require('../../db/cache');
+const { cached, bust, bustPrefix } = require('../../db/cache');
 const { decryptField } = require('../../utils/crypto');
+
+const FACULTY_OVERVIEW_TTL_MS = 20000;
 
 const SECURITY_EVENT_TYPES = new Set([
   'paste',
@@ -22,134 +24,196 @@ const SECURITY_EVENT_TYPES = new Set([
 ]);
 
 async function getOverview(cls) {
-  const classScope = cls === 'all' ? null : cls;
-  const [rows, comp, questions, topics, tracks, userProfiles, examAttempts, secEvents] = await Promise.all([
-    socialService.getClassBoard(cls),
-    prisma.progress.findMany({ select: { user_id: true, completed: true } }),
-    studentService.itemsForClass(classScope),
-    studentService.getAllTopics(),
-    studentService.getAllTracks(),
-    prisma.user.findMany({
-      where: { role: 'student', active: true },
-      select: {
-        id: true,
-        email: true,
-        college: true,
-        year: true,
-        section: true,
-        created_at: true,
-        last_login_at: true,
-        class: { select: { code: true, name: true } }
-      }
-    }),
-    prisma.examAttempt.findMany({
-      select: {
-        id: true,
-        user_id: true,
-        status: true,
-        score: true,
-        max_score: true,
-        submitted_at: true,
-        flags: { select: { id: true, type: true, weight: true } }
-      }
-    }),
-    prisma.event.findMany({
-      where: { type: { in: Array.from(SECURITY_EVENT_TYPES) } },
-      select: { user_id: true, type: true }
-    })
-  ]);
+  const scopeKey = cls === null || cls === undefined ? 'none' : String(cls);
+  const cacheKey = `faculty:overview:${scopeKey}`;
 
-  const solveCount = {};
-  const studentsSet = new Set(rows.map((r) => r.user_id));
-  for (const p of comp) {
-    if (studentsSet.has(p.user_id)) {
-      for (const id of p.completed || []) {
-        solveCount[id] = (solveCount[id] || 0) + 1;
+  return cached(cacheKey, FACULTY_OVERVIEW_TTL_MS, async () => {
+    const classScope = cls === 'all' ? null : cls;
+    const rows = await socialService.getClassBoard(cls);
+    const studentIds = rows.map((r) => r.user_id);
+
+    const userWhere =
+      cls === 'all'
+        ? { role: 'student', active: true }
+        : cls === null || cls === undefined
+          ? { role: 'student', active: true, class_id: null }
+          : { role: 'student', active: true, class_id: Number(cls) };
+
+    const [
+      comp,
+      questions,
+      topics,
+      tracks,
+      userProfiles,
+      examAttemptAgg,
+      examFlagAgg,
+      secEventAgg
+    ] = await Promise.all([
+      studentIds.length
+        ? prisma.progress.findMany({
+            where: { user_id: { in: studentIds } },
+            select: { user_id: true, completed: true }
+          })
+        : Promise.resolve([]),
+      studentService.summaryItemsForClass(classScope),
+      studentService.getAllTopics(),
+      studentService.getAllTracks(),
+      prisma.user.findMany({
+        where: userWhere,
+        select: {
+          id: true,
+          email: true,
+          college: true,
+          year: true,
+          section: true,
+          created_at: true,
+          last_login_at: true,
+          class: { select: { code: true, name: true } }
+        }
+      }),
+      studentIds.length
+        ? prisma.$queryRaw`
+            SELECT
+              ea.user_id,
+              COUNT(*)::int AS count,
+              COUNT(*) FILTER (WHERE ea.status = 'submitted')::int AS submitted,
+              COALESCE(SUM(ea.score) FILTER (WHERE ea.status = 'submitted'), 0)::int AS total_score,
+              COALESCE(SUM(ea.max_score) FILTER (WHERE ea.status = 'submitted'), 0)::int AS total_max
+            FROM cq_exam_attempts ea
+            GROUP BY ea.user_id
+          `
+        : Promise.resolve([]),
+      studentIds.length
+        ? prisma.$queryRaw`
+            SELECT
+              ea.user_id,
+              COUNT(*)::int AS exam_flags,
+              COALESCE(SUM(ef.weight), 0)::int AS risk
+            FROM cq_exam_flags ef
+            JOIN cq_exam_attempts ea ON ea.id = ef.attempt_id
+            WHERE ef.weight > 0
+            GROUP BY ea.user_id
+          `
+        : Promise.resolve([]),
+      studentIds.length
+        ? prisma.event.groupBy({
+            by: ['user_id'],
+            where: {
+              user_id: { in: studentIds },
+              type: { in: Array.from(SECURITY_EVENT_TYPES) }
+            },
+            _count: { _all: true }
+          })
+        : Promise.resolve([])
+    ]);
+
+    const solveCount = {};
+    const studentsSet = new Set(studentIds);
+    for (const p of comp) {
+      if (studentsSet.has(p.user_id)) {
+        for (const id of p.completed || []) {
+          solveCount[id] = (solveCount[id] || 0) + 1;
+        }
       }
     }
-  }
 
-  const perStudent = Object.fromEntries(comp.map((p) => [p.user_id, (p.completed || []).filter((c) => !c.startsWith('daily-'))]));
-  const profileMap = new Map(userProfiles.map((u) => [u.id, u]));
+    const perStudent = Object.fromEntries(
+      comp.map((p) => [p.user_id, (p.completed || []).filter((c) => !c.startsWith('daily-'))])
+    );
+    const profileMap = new Map(userProfiles.map((u) => [u.id, u]));
 
-  // Aggregate exam attempts & cheating metrics per student
-  const examStatsMap = new Map();
-  for (const ea of examAttempts) {
-    const cur = examStatsMap.get(ea.user_id) || { count: 0, submitted: 0, totalScore: 0, totalMax: 0, examFlags: 0, risk: 0 };
-    cur.count += 1;
-    if (ea.status === 'submitted') {
-      cur.submitted += 1;
-      cur.totalScore += ea.score || 0;
-      cur.totalMax += ea.max_score || 0;
+    const examStatsMap = new Map();
+    for (const row of examAttemptAgg) {
+      examStatsMap.set(row.user_id, {
+        count: Number(row.count || 0),
+        submitted: Number(row.submitted || 0),
+        totalScore: Number(row.total_score || 0),
+        totalMax: Number(row.total_max || 0),
+        examFlags: 0,
+        risk: 0
+      });
     }
-    for (const f of ea.flags || []) {
-      if ((f.weight || 0) > 0) {
-        cur.examFlags += 1;
-        cur.risk += f.weight || 1;
-      }
-    }
-    examStatsMap.set(ea.user_id, cur);
-  }
-
-  const secEventMap = new Map();
-  for (const ev of secEvents) {
-    secEventMap.set(ev.user_id, (secEventMap.get(ev.user_id) || 0) + 1);
-  }
-
-  return {
-    students: rows.map((r) => {
-      const prof = profileMap.get(r.user_id);
-      const ex = examStatsMap.get(r.user_id) || { count: 0, submitted: 0, totalScore: 0, totalMax: 0, examFlags: 0, risk: 0 };
-      const practiceFlags = secEventMap.get(r.user_id) || 0;
-      const totalCheatingFlags = ex.examFlags + practiceFlags;
-      const avgExamPct = ex.totalMax > 0 ? Math.round((ex.totalScore / ex.totalMax) * 100) : null;
-
-      return {
-        id: r.user_id,
-        reg_no: r.reg_no,
-        name: r.display_name,
-        email: prof?.email ? decryptField(prof.email) : '',
-        college: prof?.college || '',
-        year: prof?.year || null,
-        section: prof?.section || '',
-        class_id: r.class_id,
-        class_code: prof?.class?.code || '',
-        class_name: prof?.class?.name || '',
-        xp: r.xp,
-        solved: r.solved,
-        attempts: r.attempts,
-        streak: r.streak,
-        best_streak: r.best_streak,
-        lastSeen: r.last_seen,
-        lastActive: r.last_active_date,
-        lastLogin: prof?.last_login_at || null,
-        createdAt: prof?.created_at || null,
-        online: r.online,
-        rank: r.rank,
-        completed: perStudent[r.user_id] || [],
-        exam_count: ex.count,
-        exam_submitted: ex.submitted,
-        avg_exam_pct: avgExamPct,
-        exam_flags: ex.examFlags,
-        practice_flags: practiceFlags,
-        cheating_flags: totalCheatingFlags,
-        risk_score: ex.risk + practiceFlags
+    for (const row of examFlagAgg) {
+      const cur = examStatsMap.get(row.user_id) || {
+        count: 0,
+        submitted: 0,
+        totalScore: 0,
+        totalMax: 0,
+        examFlags: 0,
+        risk: 0
       };
-    }),
-    solveCount,
-    topics,
-    items: questions.map((i) => ({
-      id: i.id,
-      title: i.title,
-      topic: i.topic,
-      type: i.type,
-      level: i.level,
-      interview: !!i.interview,
-      custom: !!i.custom
-    })),
-    tracks,
-    updated: new Date().toISOString()
-  };
+      cur.examFlags = Number(row.exam_flags || 0);
+      cur.risk = Number(row.risk || 0);
+      examStatsMap.set(row.user_id, cur);
+    }
+
+    const secEventMap = new Map();
+    for (const ev of secEventAgg) {
+      secEventMap.set(ev.user_id, Number(ev._count?._all || 0));
+    }
+
+    return {
+      students: rows.map((r) => {
+        const prof = profileMap.get(r.user_id);
+        const ex = examStatsMap.get(r.user_id) || {
+          count: 0,
+          submitted: 0,
+          totalScore: 0,
+          totalMax: 0,
+          examFlags: 0,
+          risk: 0
+        };
+        const practiceFlags = secEventMap.get(r.user_id) || 0;
+        const totalCheatingFlags = ex.examFlags + practiceFlags;
+        const avgExamPct = ex.totalMax > 0 ? Math.round((ex.totalScore / ex.totalMax) * 100) : null;
+
+        return {
+          id: r.user_id,
+          reg_no: r.reg_no,
+          name: r.display_name,
+          email: prof?.email || '',
+          college: prof?.college || '',
+          year: prof?.year || null,
+          section: prof?.section || '',
+          class_id: r.class_id,
+          class_code: prof?.class?.code || '',
+          class_name: prof?.class?.name || '',
+          xp: r.xp,
+          solved: r.solved,
+          attempts: r.attempts,
+          streak: r.streak,
+          best_streak: r.best_streak,
+          lastSeen: r.last_seen,
+          lastActive: r.last_active_date,
+          lastLogin: prof?.last_login_at || null,
+          createdAt: prof?.created_at || null,
+          online: r.online,
+          rank: r.rank,
+          completed: perStudent[r.user_id] || [],
+          exam_count: ex.count,
+          exam_submitted: ex.submitted,
+          avg_exam_pct: avgExamPct,
+          exam_flags: ex.examFlags,
+          practice_flags: practiceFlags,
+          cheating_flags: totalCheatingFlags,
+          risk_score: ex.risk + practiceFlags
+        };
+      }),
+      solveCount,
+      topics,
+      items: questions.map((i) => ({
+        id: i.id,
+        title: i.title,
+        topic: i.topic,
+        type: i.type,
+        level: i.level,
+        interview: !!i.interview,
+        custom: !!i.custom
+      })),
+      tracks,
+      updated: new Date().toISOString()
+    };
+  });
 }
 
 async function getStudentFullAudit(userId) {
@@ -392,7 +456,7 @@ async function createQuestion(userId, data) {
 
   const created = await prisma.question.create({ data: row });
   bust('topics', 'tracks');
-  bustPrefix('items:', 'publicItems:');
+  bustPrefix('items:', 'publicItems:', 'summaryItems:', 'faculty:overview:');
   return created;
 }
 
@@ -407,7 +471,7 @@ async function deleteQuestion(questionId) {
     data: { active: false }
   });
   bust('topics', 'tracks');
-  bustPrefix('items:', 'publicItems:');
+  bustPrefix('items:', 'publicItems:', 'summaryItems:', 'faculty:overview:');
   return res;
 }
 
@@ -447,7 +511,7 @@ async function createTopic(data) {
     }
   });
   bust('topics', 'tracks');
-  bustPrefix('items:', 'publicItems:');
+  bustPrefix('items:', 'publicItems:', 'summaryItems:', 'faculty:overview:');
   return created;
 }
 
@@ -462,7 +526,7 @@ async function deleteTopic(topicId) {
 
   await prisma.topic.delete({ where: { id } });
   bust('topics', 'tracks');
-  bustPrefix('items:', 'publicItems:');
+  bustPrefix('items:', 'publicItems:', 'summaryItems:', 'faculty:overview:');
   return { ok: true };
 }
 

@@ -1,6 +1,6 @@
 'use strict';
 const prisma = require('../../db/prisma');
-const { bust } = require('../../db/cache');
+const { bust, bustPrefix } = require('../../db/cache');
 const { hashPassword } = require('../../utils/crypto');
 
 async function getFacultyList() {
@@ -82,7 +82,10 @@ async function updateFaculty(id, data) {
 }
 
 async function deleteStudent(studentId) {
-  return prisma.user.delete({ where: { id: studentId, role: 'student' } });
+  const res = await prisma.user.delete({ where: { id: studentId, role: 'student' } });
+  bust('board');
+  bustPrefix('faculty:overview:');
+  return res;
 }
 
 module.exports = {
