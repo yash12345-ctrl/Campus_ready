@@ -1,6 +1,12 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import './Contribute.css';
 import { apiRequest } from '../../api/client';
+import {
+  fetchTabSWR,
+  getTabCacheAsync,
+  getTabCacheSync,
+  setTabCache
+} from '../../api/cache';
 import { Topic } from '../../types';
 import {
   Bug,
@@ -53,11 +59,20 @@ const DIFF_LABELS: Record<number, string> = { 1: 'Easy', 2: 'Medium', 3: 'Hard' 
 const formatDate = (iso: string) =>
   new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
 
+interface ContribResponse {
+  items: ContributionItem[];
+  summary: ContribSummary;
+  canReview: boolean;
+}
+
 export const Contribute: React.FC<ContributeProps> = ({ topics }) => {
-  const [items, setItems] = useState<ContributionItem[]>([]);
-  const [summary, setSummary] = useState<ContribSummary>({ total: 0, pending: 0, approved: 0, rejected: 0 });
-  const [canReview, setCanReview] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const cachedContrib = getTabCacheSync<ContribResponse>('contributions');
+  const [items, setItems] = useState<ContributionItem[]>(() => cachedContrib?.items || []);
+  const [summary, setSummary] = useState<ContribSummary>(
+    () => cachedContrib?.summary || { total: 0, pending: 0, approved: 0, rejected: 0 }
+  );
+  const [canReview, setCanReview] = useState(() => Boolean(cachedContrib?.canReview));
+  const [loading, setLoading] = useState(() => !cachedContrib);
   const [refreshing, setRefreshing] = useState(false);
   const [expandedId, setExpandedId] = useState<number | null>(null);
   const [mobileSection, setMobileSection] = useState<'form' | 'list'>('form');
@@ -90,14 +105,26 @@ export const Contribute: React.FC<ContributeProps> = ({ topics }) => {
   });
 
   const loadContributions = useCallback(async (isManual = false) => {
+    const hasCached = Boolean(getTabCacheSync<ContribResponse>('contributions'));
     if (isManual) setRefreshing(true);
-    else setLoading(true);
+    else if (!hasCached) setLoading(true);
     try {
-      const res = await apiRequest<{
-        items: ContributionItem[];
-        summary: ContribSummary;
-        canReview: boolean;
-      }>('/contributions');
+      if (!isManual && !hasCached) {
+        const l2 = await getTabCacheAsync<ContribResponse>('contributions');
+        if (l2) {
+          const list = l2.items || [];
+          setItems(list);
+          setSummary(l2.summary || recomputeSummary(list));
+          setCanReview(Boolean(l2.canReview));
+          setLoading(false);
+        }
+      }
+
+      const res = await fetchTabSWR<ContribResponse>(
+        'contributions',
+        () => apiRequest<ContribResponse>('/contributions'),
+        { force: isManual, freshMs: 30_000 }
+      );
       const list = res?.items || [];
       setItems(list);
       setSummary(res?.summary || recomputeSummary(list));
@@ -160,7 +187,9 @@ export const Contribute: React.FC<ContributeProps> = ({ topics }) => {
 
       setItems((prev) => {
         const next = [created, ...prev];
-        setSummary(recomputeSummary(next));
+        const nextSum = recomputeSummary(next);
+        setSummary(nextSum);
+        setTabCache('contributions', { items: next, summary: nextSum, canReview });
         return next;
       });
       setExpandedId(created.id);
@@ -191,7 +220,9 @@ export const Contribute: React.FC<ContributeProps> = ({ topics }) => {
       await apiRequest(`/contributions/${id}`, { method: 'DELETE' });
       setItems((prev) => {
         const next = prev.filter((i) => i.id !== id);
-        setSummary(recomputeSummary(next));
+        const nextSum = recomputeSummary(next);
+        setSummary(nextSum);
+        setTabCache('contributions', { items: next, summary: nextSum, canReview });
         return next;
       });
     } catch {
@@ -213,7 +244,9 @@ export const Contribute: React.FC<ContributeProps> = ({ topics }) => {
       });
       setItems((prev) => {
         const next = prev.map((i) => (i.id === id ? updated : i));
-        setSummary(recomputeSummary(next));
+        const nextSum = recomputeSummary(next);
+        setSummary(nextSum);
+        setTabCache('contributions', { items: next, summary: nextSum, canReview });
         return next;
       });
     } catch {
@@ -533,7 +566,17 @@ export const Contribute: React.FC<ContributeProps> = ({ topics }) => {
           </div>
 
           {loading ? (
-            <div className="ct-empty">Loading submissions...</div>
+            <div className="cr-skel-list">
+              {[0, 1, 2, 3].map((k) => (
+                <div key={k} className="cr-skel-row">
+                  <span className="cr-skel cr-skel-pill" />
+                  <div className="cr-skel-stack">
+                    <span className="cr-skel cr-skel-line" style={{ width: `${60 + (k % 3) * 12}%` }} />
+                    <span className="cr-skel cr-skel-line-sm" />
+                  </div>
+                </div>
+              ))}
+            </div>
           ) : items.length === 0 ? (
             <div className="ct-empty">
               <p>You haven&apos;t submitted any challenges or bug reports yet.</p>

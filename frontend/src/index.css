@@ -270,3 +270,140 @@ label {
   background: #eef1fd;
   font-weight: 600;
 }
+
+/* ---------- Global Shimmer Skeletons & Smooth Reveal ---------- */
+@keyframes crShimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+@keyframes crFadeIn {
+  from {
+    opacity: 0.72;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.cr-fade-in {
+  animation: crFadeIn 0.14s ease-out;
+}
+
+.cr-skel {
+  display: block;
+  border-radius: 7px;
+  background: linear-gradient(90deg, #eef2f7 25%, #e2e8f0 50%, #eef2f7 75%);
+  background-size: 200% 100%;
+  animation: crShimmer 1.25s ease-in-out infinite;
+}
+
+.cr-skel-page {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 24px 20px 40px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.cr-skel-hero {
+  height: 116px;
+  border-radius: 14px;
+}
+
+.cr-skel-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+
+@media (max-width: 840px) {
+  .cr-skel-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.cr-skel-kpi {
+  height: 86px;
+  border-radius: 12px;
+}
+
+.cr-skel-card {
+  background: #ffffff;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.cr-skel-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 18px;
+}
+
+.cr-skel-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.cr-skel-avatar {
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.cr-skel-line {
+  height: 13px;
+  flex: 1;
+}
+
+.cr-skel-line-lg {
+  height: 18px;
+  width: 48%;
+}
+
+.cr-skel-line-sm {
+  height: 11px;
+  width: 34%;
+}
+
+.cr-skel-pill {
+  width: 58px;
+  height: 20px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.cr-skel-stack {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.cr-skel-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr);
+  gap: 18px;
+  padding: 20px;
+  max-width: 1360px;
+  margin: 0 auto;
+  width: 100%;
+}
+
+@media (max-width: 900px) {
+  .cr-skel-split {
+    grid-template-columns: 1fr;
+  }
+}

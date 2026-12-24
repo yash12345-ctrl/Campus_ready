@@ -14,6 +14,7 @@ import {
 interface SideBarProps {
   activeTab: string;
   onNavigateTab: (tab: string) => void;
+  onPrefetchTab?: (tab: string) => void;
   user: User;
   progress: Progress;
   onLogout: () => void;
@@ -22,9 +23,11 @@ interface SideBarProps {
 export const SideBar: React.FC<SideBarProps> = ({
   activeTab,
   onNavigateTab,
+  onPrefetchTab,
   progress,
   onLogout
 }) => {
+  const prefetch = (tab: string) => () => onPrefetchTab?.(tab);
   return (
     <aside className="apple-sidebar" aria-label="Sidebar Navigation">
       <div className="apple-sidebar-sections">
@@ -45,6 +48,8 @@ export const SideBar: React.FC<SideBarProps> = ({
 
           <button
             className={`apple-sidebar-link ${activeTab === 'progress' ? 'active' : ''}`}
+            onMouseEnter={prefetch('progress')}
+            onFocus={prefetch('progress')}
             onClick={() => onNavigateTab('progress')}
             id="sidebar-link-progress"
           >
@@ -56,6 +61,8 @@ export const SideBar: React.FC<SideBarProps> = ({
 
           <button
             className={`apple-sidebar-link ${activeTab === 'submissions' ? 'active' : ''}`}
+            onMouseEnter={prefetch('submissions')}
+            onFocus={prefetch('submissions')}
             onClick={() => onNavigateTab('submissions')}
             id="sidebar-link-submissions"
           >
@@ -70,6 +77,8 @@ export const SideBar: React.FC<SideBarProps> = ({
 
           <button
             className={`apple-sidebar-link ${activeTab === 'discuss' ? 'active' : ''}`}
+            onMouseEnter={prefetch('discuss')}
+            onFocus={prefetch('discuss')}
             onClick={() => onNavigateTab('discuss')}
             id="sidebar-link-discuss"
           >
@@ -86,6 +95,8 @@ export const SideBar: React.FC<SideBarProps> = ({
 
           <button
             className={`apple-sidebar-link ${activeTab === 'contribute' ? 'active' : ''}`}
+            onMouseEnter={prefetch('contribute')}
+            onFocus={prefetch('contribute')}
             onClick={() => onNavigateTab('contribute')}
             id="sidebar-link-contribute"
           >
@@ -97,6 +108,8 @@ export const SideBar: React.FC<SideBarProps> = ({
 
           <button
             className={`apple-sidebar-link ${activeTab === 'settings' ? 'active' : ''}`}
+            onMouseEnter={prefetch('settings')}
+            onFocus={prefetch('settings')}
             onClick={() => onNavigateTab('settings')}
             id="sidebar-link-settings"
           >

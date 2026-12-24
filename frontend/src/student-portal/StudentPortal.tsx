@@ -4,10 +4,13 @@ import { User, Progress, Topic, Question, Track, DailyStatus, Exam } from '../ty
 import { apiRequest } from '../api/client';
 import {
   fetchStudentBootstrap,
+  hydrateL1FromL2,
+  invalidateStudentDynamicCaches,
   readStudentBootstrapCache,
   writeStudentBootstrapCache,
   StudentBootstrapLeaderboard
 } from '../api/cache';
+import { preloadTab, scheduleIdleChunkPreload, tabLoaders } from './tabPreload';
 
 import { TopBar } from '../top-bar';
 import { SideBar } from '../side-bar/SideBar';
@@ -15,37 +18,37 @@ import { HomeDashboard } from './home-dashboard/HomeDashboard';
 import { MobileNav } from './mobile-nav/MobileNav';
 import { DesktopRequiredModal } from '../pop-up';
 
-const Practice = lazy(() => import('../practice/Practice').then((m) => ({ default: m.Practice })));
+const Practice = lazy(() => tabLoaders['practice-topics']().then((m) => ({ default: m.Practice })));
 const ProblemSolving = lazy(() =>
-  import('./problem-solving/ProblemSolving').then((m) => ({ default: m.ProblemSolving }))
+  tabLoaders['problem-solving']().then((m) => ({ default: m.ProblemSolving }))
 );
 const InterviewPrep = lazy(() =>
-  import('./interview-prep/InterviewPrep').then((m) => ({ default: m.InterviewPrep }))
+  tabLoaders['interview-prep']().then((m) => ({ default: m.InterviewPrep }))
 );
 const MockInterview = lazy(() =>
-  import('./mock-interview/MockInterview').then((m) => ({ default: m.MockInterview }))
+  tabLoaders['mock-interview']().then((m) => ({ default: m.MockInterview }))
 );
 const Playground = lazy(() =>
-  import('./playground/Playground').then((m) => ({ default: m.Playground }))
+  tabLoaders.playground().then((m) => ({ default: m.Playground }))
 );
 const Leaderboard = lazy(() =>
-  import('./leaderboard/Leaderboard').then((m) => ({ default: m.Leaderboard }))
+  tabLoaders.leaderboard().then((m) => ({ default: m.Leaderboard }))
 );
 const StudentExam = lazy(() =>
-  import('./student-exam/StudentExam').then((m) => ({ default: m.StudentExam }))
+  tabLoaders['student-exam']().then((m) => ({ default: m.StudentExam }))
 );
 const MyProgress = lazy(() =>
-  import('./my-progress/MyProgress').then((m) => ({ default: m.MyProgress }))
+  tabLoaders.progress().then((m) => ({ default: m.MyProgress }))
 );
 const MySubmissions = lazy(() =>
-  import('./my-submissions/MySubmissions').then((m) => ({ default: m.MySubmissions }))
+  tabLoaders.submissions().then((m) => ({ default: m.MySubmissions }))
 );
-const Discuss = lazy(() => import('./discuss/Discuss').then((m) => ({ default: m.Discuss })));
+const Discuss = lazy(() => tabLoaders.discuss().then((m) => ({ default: m.Discuss })));
 const Contribute = lazy(() =>
-  import('./contribute/Contribute').then((m) => ({ default: m.Contribute }))
+  tabLoaders.contribute().then((m) => ({ default: m.Contribute }))
 );
 const AccountSettings = lazy(() =>
-  import('./settings/AccountSettings').then((m) => ({ default: m.AccountSettings }))
+  tabLoaders.settings().then((m) => ({ default: m.AccountSettings }))
 );
 
 interface StudentPortalProps {
@@ -59,8 +62,26 @@ const BANK_STALE_MS = 30000; // Avoid redundant /bank fetches within 30s
 const BANK_POLL_MS = 120000; // Poll for newly published faculty questions every 2 min
 
 const TabLoader: React.FC = () => (
-  <div style={{ padding: '48px 16px', textAlign: 'center', color: 'var(--muted)', fontSize: '14px' }}>
-    Loading…
+  <div className="cr-skel-page" aria-label="Loading section">
+    <div className="cr-skel cr-skel-hero" style={{ height: '92px' }} />
+    <div className="cr-skel-kpis">
+      <div className="cr-skel cr-skel-kpi" />
+      <div className="cr-skel cr-skel-kpi" />
+      <div className="cr-skel cr-skel-kpi" />
+      <div className="cr-skel cr-skel-kpi" />
+    </div>
+    <div className="cr-skel-card">
+      {[0, 1, 2, 3, 4].map((k) => (
+        <div key={k} className="cr-skel-row">
+          <span className="cr-skel cr-skel-avatar" />
+          <div className="cr-skel-stack">
+            <span className="cr-skel cr-skel-line" style={{ width: `${55 + (k % 3) * 12}%` }} />
+            <span className="cr-skel cr-skel-line-sm" />
+          </div>
+          <span className="cr-skel cr-skel-pill" />
+        </div>
+      ))}
+    </div>
   </div>
 );
 
@@ -194,6 +215,10 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
 
   useEffect(() => {
     let active = true;
+    // Hydrate L1 RAM from L2 IndexedDB and schedule idle chunk preload so tab switches are instant
+    hydrateL1FromL2(user);
+    const cancelIdlePreload = scheduleIdleChunkPreload();
+
     // Single bootstrap round-trip (joins the prefetch started in App.tsx with zero duplicate request)
     async function loadInitial() {
       try {
@@ -242,12 +267,13 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
 
     return () => {
       active = false;
+      cancelIdlePreload();
       window.removeEventListener('focus', onFocus);
       document.removeEventListener('visibilitychange', onVisible);
       clearInterval(bankInterval);
       clearInterval(pulseInterval);
     };
-  }, [refreshBank, onUserUpdated]);
+  }, [refreshBank, onUserUpdated, user]);
 
   // On subsequent tab switches (skip initial mount), refresh bank only if stale
   useEffect(() => {
@@ -305,6 +331,7 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
     }
 
     persistSnapshot({ progress: nextProgress, dailyStatus: nextDailyStatus });
+    invalidateStudentDynamicCaches();
   };
 
   const handleNavigateTab = (tab: string, resetTopic = false) => {
@@ -336,6 +363,7 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
           selectedTopicId={selectedTopicId}
           questions={questions}
           onNavigateTab={handleNavigateTab}
+          onPrefetchTab={preloadTab}
           onSelectQuestion={handleSelectQuestion}
           onNavigateGlobal={onNavigateGlobal}
           onLogout={onLogout}
@@ -348,6 +376,7 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
           <SideBar
             activeTab={activeTab}
             onNavigateTab={(tab) => handleNavigateTab(tab)}
+            onPrefetchTab={preloadTab}
             user={user}
             progress={progress}
             onLogout={onLogout}
@@ -474,6 +503,7 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
           progress={progress}
           activeTab={activeTab}
           onNavigateTab={handleNavigateTab}
+          onPrefetchTab={preloadTab}
           onNavigateGlobal={onNavigateGlobal}
           onLogout={onLogout}
         />

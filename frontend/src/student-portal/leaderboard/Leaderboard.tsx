@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import './Leaderboard.css';
 import { apiRequest } from '../../api/client';
+import { fetchTabSWR, getTabCacheAsync, getTabCacheSync } from '../../api/cache';
 import {
   Trophy,
   Flame,
@@ -48,22 +49,39 @@ function getInitials(name: string, regNo: string): string {
 }
 
 export const Leaderboard: React.FC<LeaderboardProps> = ({ currentRegNo }) => {
-  const [rows, setRows] = useState<LeaderboardRow[]>([]);
-  const [me, setMe] = useState<LeaderboardRow | null>(null);
-  const [onlineCount, setOnlineCount] = useState(0);
-  const [updatedAt, setUpdatedAt] = useState<string | null>(null);
+  const initialBoard = getTabCacheSync<LeaderboardResponse>('leaderboard');
+  const [rows, setRows] = useState<LeaderboardRow[]>(() => initialBoard?.top || []);
+  const [me, setMe] = useState<LeaderboardRow | null>(() => initialBoard?.me || null);
+  const [onlineCount, setOnlineCount] = useState(() => initialBoard?.online || 0);
+  const [updatedAt, setUpdatedAt] = useState<string | null>(() => initialBoard?.updated || null);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [sortBy, setSortBy] = useState<SortKey>('xp');
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => !initialBoard);
   const [refreshing, setRefreshing] = useState(false);
 
   const fetchBoard = useCallback(async (isRefresh = false) => {
     try {
+      const hasCached = Boolean(getTabCacheSync<LeaderboardResponse>('leaderboard'));
       if (isRefresh) setRefreshing(true);
-      else setLoading(true);
+      else if (!hasCached) setLoading(true);
 
-      const res = await apiRequest<LeaderboardResponse>('/leaderboard');
+      if (!isRefresh && !hasCached) {
+        const l2 = await getTabCacheAsync<LeaderboardResponse>('leaderboard');
+        if (l2) {
+          setRows(l2.top || []);
+          setMe(l2.me || null);
+          setOnlineCount(l2.online || 0);
+          setUpdatedAt(l2.updated || null);
+          setLoading(false);
+        }
+      }
+
+      const res = await fetchTabSWR<LeaderboardResponse>(
+        'leaderboard',
+        () => apiRequest<LeaderboardResponse>('/leaderboard'),
+        { force: isRefresh, freshMs: 20_000 }
+      );
       setRows(res.top || []);
       setMe(res.me || null);
       setOnlineCount(res.online || 0);
@@ -213,12 +231,20 @@ export const Leaderboard: React.FC<LeaderboardProps> = ({ currentRegNo }) => {
               <span>Your Rank</span>
             </div>
             <div className="lb-kpi-value">
-              {loading ? '—' : currentUserRow ? `#${currentUserRow.rank}` : 'Unranked'}
+              {loading ? (
+                <span className="cr-skel" style={{ width: '58px', height: '24px' }} />
+              ) : currentUserRow ? (
+                `#${currentUserRow.rank}`
+              ) : (
+                'Unranked'
+              )}
             </div>
             <div className="lb-kpi-meta">
-              {loading
-                ? 'Loading standings...'
-                : `Out of ${rows.length} ${rows.length === 1 ? 'student' : 'students'}`}
+              {loading ? (
+                <span className="cr-skel" style={{ width: '96px', height: '12px', marginTop: '4px' }} />
+              ) : (
+                `Out of ${rows.length} ${rows.length === 1 ? 'student' : 'students'}`
+              )}
             </div>
           </div>
 
@@ -228,16 +254,22 @@ export const Leaderboard: React.FC<LeaderboardProps> = ({ currentRegNo }) => {
               <span>Your XP</span>
             </div>
             <div className="lb-kpi-value accent">
-              {loading ? '—' : `${(currentUserRow?.xp ?? 0).toLocaleString()} XP`}
+              {loading ? (
+                <span className="cr-skel" style={{ width: '76px', height: '24px' }} />
+              ) : (
+                `${(currentUserRow?.xp ?? 0).toLocaleString()} XP`
+              )}
             </div>
             <div className="lb-kpi-meta">
-              {loading
-                ? 'Calculating...'
-                : currentUserRow?.rank === 1
-                  ? 'Leading the class'
-                  : xpGapToNext !== null
-                    ? `${xpGapToNext} XP behind #${currentUserRow!.rank - 1}`
-                    : 'Keep solving to climb'}
+              {loading ? (
+                <span className="cr-skel" style={{ width: '108px', height: '12px', marginTop: '4px' }} />
+              ) : currentUserRow?.rank === 1 ? (
+                'Leading the class'
+              ) : xpGapToNext !== null ? (
+                `${xpGapToNext} XP behind #${currentUserRow!.rank - 1}`
+              ) : (
+                'Keep solving to climb'
+              )}
             </div>
           </div>
 
@@ -247,10 +279,18 @@ export const Leaderboard: React.FC<LeaderboardProps> = ({ currentRegNo }) => {
               <span>Problems Solved</span>
             </div>
             <div className="lb-kpi-value">
-              {loading ? '—' : currentUserRow?.solved ?? 0}
+              {loading ? (
+                <span className="cr-skel" style={{ width: '48px', height: '24px' }} />
+              ) : (
+                currentUserRow?.solved ?? 0
+              )}
             </div>
             <div className="lb-kpi-meta">
-              {loading ? 'Loading...' : `Class average: ${avgSolved}`}
+              {loading ? (
+                <span className="cr-skel" style={{ width: '88px', height: '12px', marginTop: '4px' }} />
+              ) : (
+                `Class average: ${avgSolved}`
+              )}
             </div>
           </div>
 
@@ -260,9 +300,11 @@ export const Leaderboard: React.FC<LeaderboardProps> = ({ currentRegNo }) => {
               <span>Active Streak</span>
             </div>
             <div className="lb-kpi-value">
-              {loading
-                ? '—'
-                : `${currentUserRow?.streak ?? 0} ${(currentUserRow?.streak ?? 0) === 1 ? 'day' : 'days'}`}
+              {loading ? (
+                <span className="cr-skel" style={{ width: '64px', height: '24px' }} />
+              ) : (
+                `${currentUserRow?.streak ?? 0} ${(currentUserRow?.streak ?? 0) === 1 ? 'day' : 'days'}`
+              )}
             </div>
             <div className="lb-kpi-meta">
               {(currentUserRow?.streak ?? 0) > 0

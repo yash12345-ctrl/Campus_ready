@@ -1,6 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import './Discuss.css';
 import { apiRequest } from '../../api/client';
+import {
+  fetchTabSWR,
+  getTabCacheAsync,
+  getTabCacheSync,
+  setTabCache
+} from '../../api/cache';
 import { Topic } from '../../types';
 import {
   ArrowLeft,
@@ -92,12 +98,19 @@ const initials = (name: string) => {
 };
 
 export const Discuss: React.FC<DiscussProps> = ({ topics, onSelectTopic }) => {
-  const [threads, setThreads] = useState<DiscussionSummary[]>([]);
-  const [selectedId, setSelectedId] = useState<number | null>(null);
-  const [mobileDetailOpen, setMobileDetailOpen] = useState(false);
-  const [detail, setDetail] = useState<DiscussionDetail | null>(null);
+  const cachedList = getTabCacheSync<{ items: DiscussionSummary[] }>('discussions');
+  const initialThreads = cachedList?.items || [];
+  const initialSelectedId = initialThreads[0]?.id ?? null;
+  const cachedDetail = initialSelectedId
+    ? getTabCacheSync<DiscussionDetail>(`discussion:${initialSelectedId}`)
+    : null;
 
-  const [loadingList, setLoadingList] = useState(true);
+  const [threads, setThreads] = useState<DiscussionSummary[]>(() => initialThreads);
+  const [selectedId, setSelectedId] = useState<number | null>(() => initialSelectedId);
+  const [mobileDetailOpen, setMobileDetailOpen] = useState(false);
+  const [detail, setDetail] = useState<DiscussionDetail | null>(() => cachedDetail);
+
+  const [loadingList, setLoadingList] = useState(() => !cachedList);
   const [loadingDetail, setLoadingDetail] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -129,11 +142,27 @@ export const Discuss: React.FC<DiscussProps> = ({ topics, onSelectTopic }) => {
   );
 
   const loadList = useCallback(async (isManual = false) => {
+    const hasCached = Boolean(getTabCacheSync<{ items: DiscussionSummary[] }>('discussions'));
     if (isManual) setRefreshing(true);
-    else setLoadingList(true);
+    else if (!hasCached) setLoadingList(true);
     setError(null);
     try {
-      const res = await apiRequest<{ items: DiscussionSummary[] }>('/discussions');
+      if (!isManual && !hasCached) {
+        const l2 = await getTabCacheAsync<{ items: DiscussionSummary[] }>('discussions');
+        if (l2?.items) {
+          setThreads(l2.items);
+          setSelectedId((prev) =>
+            prev && l2.items.some((x) => x.id === prev) ? prev : l2.items[0]?.id ?? null
+          );
+          setLoadingList(false);
+        }
+      }
+
+      const res = await fetchTabSWR<{ items: DiscussionSummary[] }>(
+        'discussions',
+        () => apiRequest<{ items: DiscussionSummary[] }>('/discussions'),
+        { force: isManual, freshMs: 20_000 }
+      );
       const items = res?.items || [];
       setThreads(items);
       setSelectedId((prev) =>
@@ -148,13 +177,30 @@ export const Discuss: React.FC<DiscussProps> = ({ topics, onSelectTopic }) => {
   }, []);
 
   const loadDetail = useCallback(async (id: number) => {
-    setLoadingDetail(true);
+    const cacheKey = `discussion:${id}`;
+    const l1 = getTabCacheSync<DiscussionDetail>(cacheKey);
+    if (l1) {
+      setDetail(l1);
+      setLoadingDetail(false);
+    } else {
+      const l2 = await getTabCacheAsync<DiscussionDetail>(cacheKey);
+      if (l2) {
+        setDetail(l2);
+        setLoadingDetail(false);
+      } else {
+        setLoadingDetail(true);
+      }
+    }
     setReplyErr(null);
     try {
-      const res = await apiRequest<DiscussionDetail>(`/discussions/${id}`);
+      const res = await fetchTabSWR<DiscussionDetail>(
+        cacheKey,
+        () => apiRequest<DiscussionDetail>(`/discussions/${id}`),
+        { force: false, freshMs: 15_000 }
+      );
       setDetail(res);
     } catch {
-      setDetail(null);
+      if (!l1) setDetail(null);
     } finally {
       setLoadingDetail(false);
     }
@@ -214,12 +260,19 @@ export const Discuss: React.FC<DiscussProps> = ({ topics, onSelectTopic }) => {
       const res = await apiRequest<{ upvoted: boolean; voteCount: number }>(`/discussions/${id}/vote`, {
         method: 'POST'
       });
-      setThreads((prev) =>
-        prev.map((t) => (t.id === id ? { ...t, upvoted: res.upvoted, voteCount: res.voteCount } : t))
-      );
-      setDetail((prev) =>
-        prev && prev.id === id ? { ...prev, upvoted: res.upvoted, voteCount: res.voteCount } : prev
-      );
+      setThreads((prev) => {
+        const next = prev.map((t) =>
+          t.id === id ? { ...t, upvoted: res.upvoted, voteCount: res.voteCount } : t
+        );
+        setTabCache('discussions', { items: next });
+        return next;
+      });
+      setDetail((prev) => {
+        if (!prev || prev.id !== id) return prev;
+        const next = { ...prev, upvoted: res.upvoted, voteCount: res.voteCount };
+        setTabCache(`discussion:${id}`, next);
+        return next;
+      });
     } catch {
       // ignore
     }
@@ -248,7 +301,12 @@ export const Discuss: React.FC<DiscussProps> = ({ topics, onSelectTopic }) => {
           topic_id: newTopicId || null
         })
       });
-      setThreads((prev) => [created, ...prev]);
+      setThreads((prev) => {
+        const next = [created, ...prev];
+        setTabCache('discussions', { items: next });
+        return next;
+      });
+      setTabCache(`discussion:${created.id}`, created);
       setSelectedId(created.id);
       setDetail(created);
       setMobileDetailOpen(true);
@@ -277,12 +335,19 @@ export const Discuss: React.FC<DiscussProps> = ({ topics, onSelectTopic }) => {
         method: 'POST',
         body: JSON.stringify({ body: text })
       });
-      setDetail((prev) =>
-        prev ? { ...prev, replyCount: prev.replyCount + 1, replies: [...prev.replies, reply] } : prev
-      );
-      setThreads((prev) =>
-        prev.map((t) => (t.id === detail.id ? { ...t, replyCount: t.replyCount + 1 } : t))
-      );
+      setDetail((prev) => {
+        if (!prev) return prev;
+        const next = { ...prev, replyCount: prev.replyCount + 1, replies: [...prev.replies, reply] };
+        setTabCache(`discussion:${prev.id}`, next);
+        return next;
+      });
+      setThreads((prev) => {
+        const next = prev.map((t) =>
+          t.id === detail.id ? { ...t, replyCount: t.replyCount + 1 } : t
+        );
+        setTabCache('discussions', { items: next });
+        return next;
+      });
       setReplyText('');
     } catch (err: any) {
       setReplyErr(err?.message || 'Failed to post reply.');
@@ -296,6 +361,7 @@ export const Discuss: React.FC<DiscussProps> = ({ topics, onSelectTopic }) => {
       await apiRequest(`/discussions/${id}`, { method: 'DELETE' });
       setThreads((prev) => {
         const next = prev.filter((t) => t.id !== id);
+        setTabCache('discussions', { items: next });
         setSelectedId((curr) => (curr === id ? next[0]?.id ?? null : curr));
         return next;
       });
@@ -509,7 +575,17 @@ export const Discuss: React.FC<DiscussProps> = ({ topics, onSelectTopic }) => {
         {/* Left: Thread Feed */}
         <section className="ds-feed-panel">
           {loadingList ? (
-            <div className="ds-empty">Loading discussions...</div>
+            <div className="cr-skel-list">
+              {[0, 1, 2, 3, 4].map((k) => (
+                <div key={k} className="cr-skel-row">
+                  <span className="cr-skel cr-skel-pill" style={{ width: '36px', height: '42px', borderRadius: '8px' }} />
+                  <div className="cr-skel-stack">
+                    <span className="cr-skel cr-skel-line" style={{ width: `${65 + (k % 3) * 10}%` }} />
+                    <span className="cr-skel cr-skel-line-sm" />
+                  </div>
+                </div>
+              ))}
+            </div>
           ) : visibleThreads.length === 0 ? (
             <div className="ds-empty">
               <p>No discussions found in this view.</p>
@@ -622,7 +698,12 @@ export const Discuss: React.FC<DiscussProps> = ({ topics, onSelectTopic }) => {
             </div>
 
             {loadingDetail ? (
-              <div className="ds-empty">Loading thread...</div>
+              <div className="cr-skel-list" style={{ padding: '24px' }}>
+                <span className="cr-skel cr-skel-line-lg" />
+                <span className="cr-skel cr-skel-line" style={{ width: '92%' }} />
+                <span className="cr-skel cr-skel-line" style={{ width: '80%' }} />
+                <span className="cr-skel cr-skel-line" style={{ width: '64%' }} />
+              </div>
             ) : !detail ? (
               <div className="ds-empty">
                 <MessageSquare size={24} />

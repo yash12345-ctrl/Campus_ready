@@ -39,17 +39,26 @@ prefetchStudentBootstrap();
 const SESSION_REFRESH_INTERVAL_MS = 30 * 60 * 1000; // Check sliding refresh every 30 min
 
 const PageFallback: React.FC = () => (
-  <div
-    style={{
-      height: '100dvh',
-      display: 'grid',
-      placeItems: 'center',
-      background: 'var(--paper, #f8fafc)'
-    }}
-  >
-    <p style={{ color: 'var(--muted, #64748b)', fontWeight: 600, fontSize: '14px' }}>
-      Loading CampusReady…
-    </p>
+  <div className="cr-skel-page" aria-label="Loading workspace">
+    <div className="cr-skel cr-skel-hero" />
+    <div className="cr-skel-kpis">
+      <div className="cr-skel cr-skel-kpi" />
+      <div className="cr-skel cr-skel-kpi" />
+      <div className="cr-skel cr-skel-kpi" />
+      <div className="cr-skel cr-skel-kpi" />
+    </div>
+    <div className="cr-skel-card">
+      {[0, 1, 2, 3].map((k) => (
+        <div key={k} className="cr-skel-row">
+          <span className="cr-skel cr-skel-avatar" />
+          <div className="cr-skel-stack">
+            <span className="cr-skel cr-skel-line" style={{ width: '62%' }} />
+            <span className="cr-skel cr-skel-line-sm" />
+          </div>
+          <span className="cr-skel cr-skel-pill" />
+        </div>
+      ))}
+    </div>
   </div>
 );
 

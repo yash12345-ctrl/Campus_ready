@@ -8,9 +8,42 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+    <style>
+      html, body { margin: 0; background: #f8fafc; }
+      @keyframes crBootShimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+      .cr-boot-shell { min-height: 100dvh; display: flex; flex-direction: column; background: #f8fafc; font-family: Inter, system-ui, sans-serif; }
+      .cr-boot-top { height: 56px; background: #ffffff; border-bottom: 1px solid #e2e8f0; display: flex; align-items: center; padding: 0 20px; gap: 12px; }
+      .cr-boot-logo { width: 28px; height: 28px; border-radius: 8px; background: #2b4acb; }
+      .cr-boot-sk { border-radius: 6px; background: linear-gradient(90deg, #eef2f7 25%, #e2e8f0 50%, #eef2f7 75%); background-size: 200% 100%; animation: crBootShimmer 1.25s ease-in-out infinite; }
+      .cr-boot-body { flex: 1; display: flex; max-width: 1280px; width: 100%; margin: 0 auto; padding: 24px 20px; gap: 24px; }
+      .cr-boot-main { flex: 1; display: flex; flex-direction: column; gap: 16px; }
+      .cr-boot-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+      @media (max-width: 840px) { .cr-boot-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div class="cr-boot-shell" aria-hidden="true">
+        <div class="cr-boot-top">
+          <div class="cr-boot-logo"></div>
+          <div class="cr-boot-sk" style="width: 110px; height: 14px;"></div>
+          <div style="flex: 1;"></div>
+          <div class="cr-boot-sk" style="width: 72px; height: 28px; border-radius: 999px;"></div>
+        </div>
+        <div class="cr-boot-body">
+          <div class="cr-boot-main">
+            <div class="cr-boot-sk" style="height: 128px; border-radius: 14px;"></div>
+            <div class="cr-boot-grid">
+              <div class="cr-boot-sk" style="height: 88px; border-radius: 10px;"></div>
+              <div class="cr-boot-sk" style="height: 88px; border-radius: 10px;"></div>
+              <div class="cr-boot-sk" style="height: 88px; border-radius: 10px;"></div>
+              <div class="cr-boot-sk" style="height: 88px; border-radius: 10px;"></div>
+            </div>
+            <div class="cr-boot-sk" style="height: 220px; border-radius: 12px;"></div>
+          </div>
+        </div>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

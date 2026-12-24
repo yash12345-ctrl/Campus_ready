@@ -25,6 +25,7 @@ interface TopBarProps {
   selectedTopicId: string | null;
   questions: Question[];
   onNavigateTab: (tab: string, resetTopic?: boolean) => void;
+  onPrefetchTab?: (tab: string) => void;
   onSelectQuestion: (qid: string) => void;
   onNavigateGlobal: (view: string, arg?: any) => void;
   onLogout: () => void;
@@ -56,6 +57,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   activeQuestionId,
   questions,
   onNavigateTab,
+  onPrefetchTab,
   onSelectQuestion,
   onNavigateGlobal,
   onLogout
@@ -87,6 +89,17 @@ export const TopBar: React.FC<TopBarProps> = ({
     cancelCloseTimer();
     setIsAvatarOpen(false);
     setOpenMenu(menu);
+    // Warm lazy chunks + L1/L2 tab data the moment the user hovers a top menu
+    if (menu === 'practice') {
+      onPrefetchTab?.('practice-topics');
+      onPrefetchTab?.('playground');
+    } else if (menu === 'assessments') {
+      onPrefetchTab?.('student-exam');
+      onPrefetchTab?.('interview-prep');
+      onPrefetchTab?.('mock-interview');
+    } else if (menu === 'campus') {
+      onPrefetchTab?.('leaderboard');
+    }
   };
 
   // Keyboard shortcuts: Cmd/Ctrl + K for Search, Escape to close all menus/modals

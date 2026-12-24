@@ -273,9 +273,18 @@ export const ProblemSolving: React.FC<ProblemSolvingProps> = ({
       />
 
       {loading ? (
-        <div className="ps-mcq-page">
-          <div className="ps-mcq-shell">
-            <div className="ps-card ps-state-card">Loading problem...</div>
+        <div className="cr-skel-split" aria-label="Loading problem">
+          <div className="cr-skel-card">
+            <span className="cr-skel cr-skel-pill" style={{ width: '88px' }} />
+            <span className="cr-skel cr-skel-line-lg" style={{ width: '74%' }} />
+            <span className="cr-skel cr-skel-line" style={{ width: '96%' }} />
+            <span className="cr-skel cr-skel-line" style={{ width: '88%' }} />
+            <span className="cr-skel cr-skel-line" style={{ width: '70%' }} />
+            <span className="cr-skel" style={{ height: '120px', marginTop: '8px' }} />
+          </div>
+          <div className="cr-skel-card" style={{ minHeight: '360px' }}>
+            <span className="cr-skel cr-skel-line-sm" style={{ width: '120px' }} />
+            <span className="cr-skel" style={{ flex: 1, minHeight: '280px' }} />
           </div>
         </div>
       ) : error || !question ? (

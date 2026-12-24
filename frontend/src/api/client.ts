@@ -92,6 +92,25 @@ export function clearToken() {
     }
     sessionStorage.removeItem(TOKEN_STORAGE_KEY);
     sessionStorage.removeItem(USER_STORAGE_KEY);
+    if (typeof indexedDB !== 'undefined') {
+      try {
+        const req = indexedDB.open('campusready_l2_v1', 1);
+        req.onsuccess = () => {
+          const db = req.result;
+          try {
+            if (db.objectStoreNames.contains('entries')) {
+              db.transaction('entries', 'readwrite').objectStore('entries').clear();
+            }
+          } catch {
+            // Ignore
+          } finally {
+            db.close();
+          }
+        };
+      } catch {
+        // Ignore IDB clear errors
+      }
+    }
   } catch {
     // Ignore
   }

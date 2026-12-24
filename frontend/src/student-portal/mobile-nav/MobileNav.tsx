@@ -28,6 +28,7 @@ interface MobileNavProps {
   progress: Progress;
   activeTab: string;
   onNavigateTab: (tab: string, resetTopic?: boolean) => void;
+  onPrefetchTab?: (tab: string) => void;
   onNavigateGlobal: (view: string, arg?: any) => void;
   onLogout: () => void;
 }
@@ -60,6 +61,7 @@ export const MobileNav: React.FC<MobileNavProps> = ({
   progress,
   activeTab,
   onNavigateTab,
+  onPrefetchTab,
   onNavigateGlobal,
   onLogout
 }) => {
@@ -139,6 +141,8 @@ export const MobileNav: React.FC<MobileNavProps> = ({
               key={id}
               type="button"
               className={`mn-item ${active ? 'active' : ''}`}
+              onTouchStart={() => onPrefetchTab?.(id)}
+              onMouseEnter={() => onPrefetchTab?.(id)}
               onClick={() => go(id, id === 'practice-topics')}
               aria-current={active ? 'page' : undefined}
             >
@@ -212,6 +216,8 @@ export const MobileNav: React.FC<MobileNavProps> = ({
                         key={id}
                         type="button"
                         className={`mn-row ${activeTab === id ? 'active' : ''}`}
+                        onTouchStart={() => onPrefetchTab?.(id)}
+                        onMouseEnter={() => onPrefetchTab?.(id)}
                         onClick={onClick}
                       >
                         <span className="mn-row-icon">

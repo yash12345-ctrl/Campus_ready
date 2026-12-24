@@ -38,7 +38,18 @@ export const StudentExam: React.FC<StudentExamProps> = ({ onEnterExam }) => {
 
       <div className="se-list">
         {loading ? (
-          <div className="se-empty">Loading exams…</div>
+          <div className="cr-skel-card">
+            {[0, 1, 2].map((k) => (
+              <div key={k} className="cr-skel-row">
+                <div className="cr-skel-stack">
+                  <span className="cr-skel cr-skel-pill" style={{ width: '78px' }} />
+                  <span className="cr-skel cr-skel-line" style={{ width: '56%' }} />
+                  <span className="cr-skel cr-skel-line-sm" />
+                </div>
+                <span className="cr-skel cr-skel-pill" style={{ width: '112px', height: '34px', borderRadius: '8px' }} />
+              </div>
+            ))}
+          </div>
         ) : exams.length === 0 ? (
           <div className="se-empty">
             No proctored exams assigned to your section at this time.

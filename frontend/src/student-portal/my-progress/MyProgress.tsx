@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import './MyProgress.css';
 import { apiRequest } from '../../api/client';
+import { fetchTabSWR, getTabCacheAsync, getTabCacheSync } from '../../api/cache';
 import { LeaderboardEntry, Progress, Question, Topic, User } from '../../types';
 import {
   ArrowRight,
@@ -76,6 +77,11 @@ const formatRelative = (iso: string) => {
   return new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 };
 
+interface ProgressTabCache {
+  analytics: AnalyticsPayload | null;
+  board: { top: LeaderboardEntry[]; me: LeaderboardEntry | null; total?: number } | null;
+}
+
 export const MyProgress: React.FC<MyProgressProps> = ({
   user,
   progress: initialProgress,
@@ -87,10 +93,18 @@ export const MyProgress: React.FC<MyProgressProps> = ({
   onNavigateTab,
   onOpenMaze
 }) => {
-  const [liveProgress, setLiveProgress] = useState<Progress>(initialProgress);
-  const [analytics, setAnalytics] = useState<AnalyticsPayload | null>(null);
-  const [rankInfo, setRankInfo] = useState<{ rank: number | null; total: number }>({ rank: null, total: 0 });
-  const [loading, setLoading] = useState(true);
+  const cachedTab = getTabCacheSync<ProgressTabCache>('progress-analytics');
+  const [liveProgress, setLiveProgress] = useState<Progress>(
+    () => cachedTab?.analytics?.progress || initialProgress
+  );
+  const [analytics, setAnalytics] = useState<AnalyticsPayload | null>(
+    () => cachedTab?.analytics || null
+  );
+  const [rankInfo, setRankInfo] = useState<{ rank: number | null; total: number }>(() => ({
+    rank: cachedTab?.board?.me?.rank ?? null,
+    total: cachedTab?.board?.total || cachedTab?.board?.top?.length || 0
+  }));
+  const [loading, setLoading] = useState(() => !cachedTab?.analytics);
   const [refreshing, setRefreshing] = useState(false);
 
   useEffect(() => {
@@ -99,23 +113,51 @@ export const MyProgress: React.FC<MyProgressProps> = ({
 
   const loadData = useCallback(
     async (isManual = false) => {
+      const hasCached = Boolean(getTabCacheSync<ProgressTabCache>('progress-analytics')?.analytics);
       if (isManual) setRefreshing(true);
-      else setLoading(true);
+      else if (!hasCached) setLoading(true);
 
       try {
-        const [analyticsRes, boardRes] = await Promise.allSettled([
-          apiRequest<AnalyticsPayload>('/progress/analytics'),
-          apiRequest<{ top: LeaderboardEntry[]; me: LeaderboardEntry | null; total?: number }>('/leaderboard')
-        ]);
+        if (!isManual && !hasCached) {
+          const l2 = await getTabCacheAsync<ProgressTabCache>('progress-analytics');
+          if (l2?.analytics) {
+            setAnalytics(l2.analytics);
+            if (l2.analytics.progress) setLiveProgress(l2.analytics.progress);
+            if (l2.board) {
+              setRankInfo({
+                rank: l2.board.me?.rank ?? null,
+                total: l2.board.total || l2.board.top?.length || 0
+              });
+            }
+            setLoading(false);
+          }
+        }
 
-        if (analyticsRes.status === 'fulfilled' && analyticsRes.value) {
-          setAnalytics(analyticsRes.value);
-          if (analyticsRes.value.progress) {
-            setLiveProgress(analyticsRes.value.progress);
-            onProgressUpdated?.(analyticsRes.value.progress);
+        const fresh = await fetchTabSWR<ProgressTabCache>(
+          'progress-analytics',
+          async () => {
+            const [analyticsRes, boardRes] = await Promise.allSettled([
+              apiRequest<AnalyticsPayload>('/progress/analytics'),
+              apiRequest<{ top: LeaderboardEntry[]; me: LeaderboardEntry | null; total?: number }>(
+                '/leaderboard'
+              )
+            ]);
+
+            return {
+              analytics: analyticsRes.status === 'fulfilled' ? analyticsRes.value : null,
+              board: boardRes.status === 'fulfilled' ? boardRes.value : null
+            };
+          },
+          { force: isManual, freshMs: 20_000 }
+        );
+
+        if (fresh.analytics) {
+          setAnalytics(fresh.analytics);
+          if (fresh.analytics.progress) {
+            setLiveProgress(fresh.analytics.progress);
+            onProgressUpdated?.(fresh.analytics.progress);
           }
         } else {
-          // Graceful fallback if backend has not yet restarted with /progress/analytics
           const fallbackProg = await apiRequest<Progress>('/progress').catch(() => null);
           if (fallbackProg) {
             setLiveProgress(fallbackProg);
@@ -123,11 +165,10 @@ export const MyProgress: React.FC<MyProgressProps> = ({
           }
         }
 
-        if (boardRes.status === 'fulfilled' && boardRes.value) {
-          const b = boardRes.value;
+        if (fresh.board) {
           setRankInfo({
-            rank: b.me?.rank ?? null,
-            total: b.total || b.top?.length || 0
+            rank: fresh.board.me?.rank ?? null,
+            total: fresh.board.total || fresh.board.top?.length || 0
           });
         }
       } finally {
@@ -567,9 +608,18 @@ export const MyProgress: React.FC<MyProgressProps> = ({
           </div>
 
           {loading ? (
-            <p className="mp-muted-note" style={{ padding: '16px 20px' }}>
-              Loading submission history...
-            </p>
+            <div className="cr-skel-list">
+              {[0, 1, 2, 3, 4].map((k) => (
+                <div key={k} className="cr-skel-row">
+                  <span className="cr-skel cr-skel-avatar" />
+                  <div className="cr-skel-stack">
+                    <span className="cr-skel cr-skel-line" style={{ width: `${58 + (k % 3) * 12}%` }} />
+                    <span className="cr-skel cr-skel-line-sm" />
+                  </div>
+                  <span className="cr-skel cr-skel-pill" />
+                </div>
+              ))}
+            </div>
           ) : !analytics || analytics.recentAttempts.length === 0 ? (
             <div className="mp-empty-activity">
               <p>No recent attempts recorded yet.</p>

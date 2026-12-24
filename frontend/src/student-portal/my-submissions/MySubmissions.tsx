@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import './MySubmissions.css';
 import { apiRequest } from '../../api/client';
+import { fetchTabSWR, getTabCacheAsync, getTabCacheSync } from '../../api/cache';
 import { Progress, Question, Topic } from '../../types';
 import {
   ArrowUpRight,
@@ -109,12 +110,13 @@ export const MySubmissions: React.FC<MySubmissionsProps> = ({
   onOpenPlayground,
   onNavigateTab
 }) => {
-  const [items, setItems] = useState<SubmissionItem[]>([]);
+  const cachedSub = getTabCacheSync<SubmissionsResponse>('submissions');
+  const [items, setItems] = useState<SubmissionItem[]>(() => cachedSub?.items || []);
   const [usingFallback, setUsingFallback] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => !cachedSub);
   const [refreshing, setRefreshing] = useState(false);
 
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(() => cachedSub?.items?.[0]?.id || null);
   const [mobileDetailOpen, setMobileDetailOpen] = useState(false);
   const [kindFilter, setKindFilter] = useState<KindFilter>('all');
   const [verdictFilter, setVerdictFilter] = useState<VerdictFilter>('all');
@@ -169,11 +171,27 @@ export const MySubmissions: React.FC<MySubmissionsProps> = ({
 
   const loadSubmissions = useCallback(
     async (isManual = false) => {
+      const hasCached = Boolean(getTabCacheSync<SubmissionsResponse>('submissions'));
       if (isManual) setRefreshing(true);
-      else setLoading(true);
+      else if (!hasCached) setLoading(true);
 
       try {
-        const res = await apiRequest<SubmissionsResponse>('/submissions');
+        if (!isManual && !hasCached) {
+          const l2 = await getTabCacheAsync<SubmissionsResponse>('submissions');
+          if (l2 && Array.isArray(l2.items)) {
+            setItems(l2.items);
+            setSelectedId((prev) =>
+              prev && l2.items.some((x) => x.id === prev) ? prev : l2.items[0]?.id || null
+            );
+            setLoading(false);
+          }
+        }
+
+        const res = await fetchTabSWR<SubmissionsResponse>(
+          'submissions',
+          () => apiRequest<SubmissionsResponse>('/submissions'),
+          { force: isManual, freshMs: 20_000 }
+        );
         if (res && Array.isArray(res.items)) {
           setItems(res.items);
           setUsingFallback(false);
@@ -468,7 +486,18 @@ export const MySubmissions: React.FC<MySubmissionsProps> = ({
           </div>
 
           {loading ? (
-            <div className="ms-empty">Loading submission history...</div>
+            <div className="cr-skel-list">
+              {[0, 1, 2, 3, 4, 5].map((k) => (
+                <div key={k} className="cr-skel-row">
+                  <span className="cr-skel cr-skel-pill" style={{ width: '66px' }} />
+                  <div className="cr-skel-stack">
+                    <span className="cr-skel cr-skel-line" style={{ width: `${54 + (k % 3) * 14}%` }} />
+                    <span className="cr-skel cr-skel-line-sm" />
+                  </div>
+                  <span className="cr-skel cr-skel-pill" />
+                </div>
+              ))}
+            </div>
           ) : pageItems.length === 0 ? (
             <div className="ms-empty">
               <p>
