@@ -74,7 +74,15 @@ function deriveKey(purpose) {
   return crypto.createHmac('sha256', fallbackSecret).update(purpose).digest();
 }
 
+function deriveLegacyFallbackKey(purpose) {
+  const raw = (DATA_ENCRYPTION_KEY || '').trim();
+  if (/^[0-9a-fA-F]{64}$/.test(raw)) return null;
+  const fallbackSecret = raw || SESSION_SECRET || 'dev-fallback-key';
+  return crypto.createHash('sha256').update(`${purpose}:${fallbackSecret}`).digest();
+}
+
 const AES_KEY = deriveKey('campusready:aes-256-gcm:v1');
+const LEGACY_AES_KEY = deriveLegacyFallbackKey('campusready:aes-256-gcm:v1');
 const HMAC_KEY = deriveKey('campusready:hmac-blind-index:v1');
 
 function isEncrypted(value) {
@@ -110,15 +118,24 @@ function decryptField(value) {
   const parts = str.slice(ENC_PREFIX.length).split(':');
   if (parts.length !== 3) return str;
 
-  try {
-    const iv = Buffer.from(parts[0], 'base64url');
-    const tag = Buffer.from(parts[1], 'base64url');
-    const ciphertext = Buffer.from(parts[2], 'base64url');
-    const decipher = crypto.createDecipheriv('aes-256-gcm', AES_KEY, iv);
+  const iv = Buffer.from(parts[0], 'base64url');
+  const tag = Buffer.from(parts[1], 'base64url');
+  const ciphertext = Buffer.from(parts[2], 'base64url');
+
+  const tryKey = (key) => {
+    const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv);
     decipher.setAuthTag(tag);
-    const decrypted = Buffer.concat([decipher.update(ciphertext), decipher.final()]);
-    return decrypted.toString('utf8');
+    return Buffer.concat([decipher.update(ciphertext), decipher.final()]).toString('utf8');
+  };
+
+  try {
+    return tryKey(AES_KEY);
   } catch (err) {
+    if (LEGACY_AES_KEY) {
+      try {
+        return tryKey(LEGACY_AES_KEY);
+      } catch {}
+    }
     console.error('[crypto] Failed to decrypt field (key mismatch or tampered ciphertext):', err.message);
     return '[Encrypted]';
   }
