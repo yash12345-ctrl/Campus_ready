@@ -4,11 +4,17 @@ const os = require('os');
 const path = require('path');
 const { spawn } = require('child_process');
 const { WebSocketServer } = require('ws');
-const jwt = require('jsonwebtoken');
-const { SESSION_SECRET } = require('../../config/env');
+const { ALLOW_LOCAL_COMPILER, DAILY_COMPILE_LIMIT } = require('../../config/env');
+const { verifyActiveSession } = require('../../middlewares/auth.middleware');
+const { limited } = require('../../middlewares/rateLimiter');
+const { today } = require('../../utils/validators');
+const { auditLog } = require('../../utils/auditLogger');
 const compiler = require('./compiler.service');
 
 const MAX_SESSION_MS = 60000;
+const AUTH_TIMEOUT_MS = 5000;
+const MAX_WS_PER_USER = 2;
+const MAX_WS_GLOBAL = 12;
 
 const PTY_BRIDGE_PY = `
 import os, sys, pty, select, signal, struct, fcntl, termios
@@ -134,27 +140,41 @@ function parseDiagnostics(output, lang) {
 }
 
 function attachTerminalWs(server) {
-  const wss = new WebSocketServer({ server, path: '/ws/terminal' });
+  const wss = new WebSocketServer({ server, path: '/ws/terminal', maxPayload: 64 * 1024 });
+  const userSockets = new Map();
+  let totalSockets = 0;
 
   wss.on('connection', (ws, req) => {
     const url = new URL(req.url || '/', 'http://localhost');
-    const token = url.searchParams.get('token') || '';
-    try {
-      ws.user = jwt.verify(token, SESSION_SECRET, { algorithms: ['HS256'] });
-    } catch {
-      ws.close(4001, 'Unauthorized');
+    if (url.searchParams.has('token')) {
+      auditLog('ws_token_in_query_rejected', { path: '/ws/terminal' }, 'warn');
+      ws.close(4001, 'Send auth token via first WebSocket message, not URL query');
       return;
     }
 
+    if (!ALLOW_LOCAL_COMPILER) {
+      ws.close(4003, 'Interactive local terminal is disabled in this environment');
+      return;
+    }
+
+    let authedUser = null;
     let activeProc = null;
     let activeDir = null;
     let sessionTimer = null;
+    let countedSlot = false;
 
     const send = (payload) => {
       if (ws.readyState === ws.OPEN) {
         ws.send(JSON.stringify(payload));
       }
     };
+
+    const authTimer = setTimeout(() => {
+      if (!authedUser) {
+        auditLog('ws_auth_timeout', { path: '/ws/terminal' }, 'warn');
+        ws.close(4001, 'Authentication timeout');
+      }
+    }, AUTH_TIMEOUT_MS);
 
     const cleanup = () => {
       if (sessionTimer) {
@@ -172,13 +192,50 @@ function attachTerminalWs(server) {
       }
     };
 
-    ws.on('close', cleanup);
+    ws.on('close', () => {
+      clearTimeout(authTimer);
+      cleanup();
+      if (countedSlot && authedUser) {
+        countedSlot = false;
+        totalSockets = Math.max(0, totalSockets - 1);
+        const current = userSockets.get(authedUser.id) || 1;
+        if (current <= 1) userSockets.delete(authedUser.id);
+        else userSockets.set(authedUser.id, current - 1);
+      }
+    });
 
     ws.on('message', async (raw) => {
       let msg;
       try {
         msg = JSON.parse(raw.toString('utf8'));
       } catch {
+        return;
+      }
+
+      if (!authedUser) {
+        if (msg.type !== 'auth' || typeof msg.token !== 'string' || !msg.token.trim()) {
+          ws.close(4001, 'Unauthorized');
+          return;
+        }
+        try {
+          const user = await verifyActiveSession(msg.token.trim());
+          const perUser = userSockets.get(user.id) || 0;
+          if (totalSockets >= MAX_WS_GLOBAL || perUser >= MAX_WS_PER_USER) {
+            auditLog('ws_concurrency_limit', { userId: user.id, perUser, totalSockets }, 'warn');
+            ws.close(4029, 'Too many active terminal sessions');
+            return;
+          }
+          clearTimeout(authTimer);
+          authedUser = user;
+          ws.user = user;
+          countedSlot = true;
+          totalSockets++;
+          userSockets.set(user.id, perUser + 1);
+          send({ type: 'auth_ok' });
+        } catch (err) {
+          auditLog('ws_auth_failed', { reason: err?.code || 'UNAUTHORIZED' }, 'warn');
+          ws.close(4001, 'Unauthorized');
+        }
         return;
       }
 
@@ -198,6 +255,15 @@ function attachTerminalWs(server) {
 
       if (msg.type !== 'run') return;
 
+      if (
+        limited('wsrun:' + authedUser.id, 1, 3000) ||
+        limited('day:' + authedUser.id + ':' + today(), DAILY_COMPILE_LIMIT, 86400000)
+      ) {
+        send({ type: 'output', data: '\x1b[33mRate limit exceeded. Please wait before running again.\x1b[0m\r\n' });
+        send({ type: 'exit', code: 1, phase: 'ratelimit' });
+        return;
+      }
+
       cleanup();
 
       const lang = compiler.langOf(msg.lang);
@@ -213,6 +279,7 @@ function attachTerminalWs(server) {
 
       try {
         activeDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'cq-ide-'));
+        const safeEnv = compiler.buildSafeExecEnv(activeDir);
         const L = compiler.LANGS[lang];
         const srcPath = path.join(activeDir, L.file);
         await fs.promises.writeFile(srcPath, source, 'utf8');
@@ -228,7 +295,7 @@ function attachTerminalWs(server) {
 
           send({ type: 'status', status: 'compiling' });
           const comp = await new Promise((resolve, reject) => {
-            const p = spawn(cc, ccArgs, { cwd: activeDir });
+            const p = spawn(cc, ccArgs, { cwd: activeDir, env: safeEnv });
             let out = '';
             p.stdout.on('data', (d) => { out += d.toString('utf8'); });
             p.stderr.on('data', (d) => { out += d.toString('utf8'); });
@@ -255,7 +322,7 @@ function attachTerminalWs(server) {
         } else if (lang === 'java') {
           send({ type: 'status', status: 'compiling' });
           const comp = await new Promise((resolve, reject) => {
-            const p = spawn('javac', [srcPath], { cwd: activeDir });
+            const p = spawn('javac', [srcPath], { cwd: activeDir, env: safeEnv });
             let out = '';
             p.stdout.on('data', (d) => { out += d.toString('utf8'); });
             p.stderr.on('data', (d) => { out += d.toString('utf8'); });
@@ -281,7 +348,11 @@ function attachTerminalWs(server) {
         send({ type: 'status', status: 'running' });
         const proc = spawn('python3', ['-u', '-c', PTY_BRIDGE_PY, ...runCmdArgs], {
           cwd: activeDir,
-          env: { ...process.env, TERM: 'xterm-256color', CQ_COLS: String(cols), CQ_ROWS: String(rows) },
+          env: compiler.buildSafeExecEnv(activeDir, {
+            TERM: 'xterm-256color',
+            CQ_COLS: String(cols),
+            CQ_ROWS: String(rows)
+          }),
           stdio: ['pipe', 'pipe', 'pipe']
         });
         activeProc = proc;

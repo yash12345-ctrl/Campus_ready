@@ -1,12 +1,10 @@
 'use strict';
 
 function clientIp(req) {
-  const fwd = req.headers['x-forwarded-for'];
-  if (fwd) {
-    const first = fwd.split(',')[0].trim();
-    if (first) return first.replace(/^::ffff:/, '');
-  }
-  return (req.socket?.remoteAddress || '').replace(/^::ffff:/, '');
+  // Rely on Express's req.ip (which safely honors app.set('trust proxy', 1))
+  // rather than blindly trusting a client-spoofable raw X-Forwarded-For header.
+  const raw = req?.ip || req?.socket?.remoteAddress || '';
+  return String(raw).trim().replace(/^::ffff:/, '');
 }
 
 function ipToLong(ip) {
@@ -15,13 +13,18 @@ function ipToLong(ip) {
   return ((p[0] << 24) >>> 0) + ((p[1] << 16) >>> 0) + ((p[2] << 8) >>> 0) + p[3];
 }
 
+function escapeRegexLiteral(str) {
+  return str.replace(/[.+?^${}()|[\]\\]/g, '\\$&');
+}
+
 function ipMatches(ip, pattern) {
   ip = (ip || '').trim();
   pattern = (pattern || '').trim();
   if (!ip || !pattern) return false;
   if (pattern === ip) return true;
   if (pattern.includes('*')) {
-    const rx = new RegExp('^' + pattern.replace(/\./g, '\\.').replace(/\*/g, '[0-9]+') + '$');
+    const escaped = escapeRegexLiteral(pattern).replace(/\*/g, '[0-9]{1,3}');
+    const rx = new RegExp(`^${escaped}$`);
     return rx.test(ip);
   }
   if (pattern.includes('/')) {

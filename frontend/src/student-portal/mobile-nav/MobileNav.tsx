@@ -7,6 +7,10 @@ import {
   FileCheck,
   Trophy,
   LayoutGrid,
+  FlaskConical,
+  FolderKanban,
+  Award,
+  Video,
   BarChart2,
   FileCode2,
   MessageSquare,
@@ -41,6 +45,10 @@ const PRIMARY = [
 ];
 
 const MORE_TABS = [
+  'labs',
+  'projects',
+  'marks-certificates',
+  'videos',
   'progress',
   'submissions',
   'discuss',
@@ -94,6 +102,10 @@ export const MobileNav: React.FC<MobileNavProps> = ({
     {
       title: 'Workspace',
       items: [
+        { id: 'labs', label: 'Labs', icon: FlaskConical, onClick: () => go('labs') },
+        { id: 'projects', label: 'Projects & Viva', icon: FolderKanban, onClick: () => go('projects') },
+        { id: 'marks-certificates', label: 'Marks & Certs', icon: Award, onClick: () => go('marks-certificates') },
+        { id: 'videos', label: 'Videos', icon: Video, onClick: () => go('videos') },
         { id: 'progress', label: 'My Progress', icon: BarChart2, onClick: () => go('progress') },
         {
           id: 'submissions',

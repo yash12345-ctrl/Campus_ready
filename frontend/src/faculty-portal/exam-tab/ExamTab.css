@@ -1,11 +1,136 @@
-.exam-form-grid {
+.exam-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(auto-fill, minmax(430px, 1fr));
   gap: 16px;
 }
 
-@media (max-width: 800px) {
-  .exam-form-grid {
+.exam-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px 22px;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.exam-card:hover {
+  border-color: #cbd5e1;
+  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.05);
+}
+
+.exam-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.exam-card-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: #f1f5f9;
+  color: #475569;
+}
+
+.exam-card-status.live {
+  background: #dcfce7;
+  color: #15803d;
+}
+
+.exam-card-status.scheduled {
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+
+.exam-card-status.draft {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.exam-card-scope {
+  font-size: 12.5px;
+  color: var(--fp-muted);
+  font-weight: 500;
+}
+
+.exam-card-title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.35;
+  color: var(--fp-ink);
+  cursor: pointer;
+}
+
+.exam-card-title:hover {
+  color: var(--fp-accent);
+}
+
+.exam-card-metrics {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 14px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: #f8fafc;
+  border: 1px solid #eef2f6;
+  font-size: 12.5px;
+  color: #475569;
+  align-items: center;
+}
+
+.exam-card-metric-label {
+  display: block;
+  font-size: 11px;
+  color: #94a3b8;
+  margin-bottom: 1px;
+}
+
+.exam-card-metric-val {
+  font-weight: 600;
+  color: #0f172a;
+}
+
+.exam-card-rules {
+  font-size: 12.5px;
+  color: #64748b;
+  line-height: 1.5;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.exam-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 1px solid #f1f5f9;
+  margin-top: auto;
+  flex-wrap: wrap;
+}
+
+.exam-card-actions-left,
+.exam-card-actions-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+@media (max-width: 640px) {
+  .exam-grid {
     grid-template-columns: 1fr;
+  }
+  .exam-card-metrics {
+    grid-template-columns: 1fr 1fr;
   }
 }

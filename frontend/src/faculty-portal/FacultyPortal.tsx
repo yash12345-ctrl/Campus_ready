@@ -8,7 +8,21 @@ import { FacultyTopBar } from './faculty-topbar/FacultyTopBar';
 import { FacultySideBar } from './faculty-sidebar/FacultySideBar';
 import { StudentTab } from './student-tab/StudentTab';
 import { PracticeTab } from './practice/PracticeTab';
-import { ComingSoon } from '../coming-soon';
+import { SectionTab } from './section/SectionTab';
+import { CourseTab } from './courses/CourseTab';
+import { AnnouncementTab } from './announcements/AnnouncementTab';
+import { CodingProfilesTab } from './coding-profiles/CodingProfilesTab';
+import { FacultyTab } from './faculty-tab/FacultyTab';
+import { QuestionTab } from './question/QuestionTab';
+import { VideosTab } from './content/VideosTab';
+import { SyllabusTab } from './content/SyllabusTab';
+import { ContributionsTab } from './content/ContributionsTab';
+import { LabTab } from './lab/LabTab';
+import { ProjectsTab } from './projects/ProjectsTab';
+import { MarksCertificatesTab } from './marks-certificates/MarksCertificatesTab';
+import { ExamTab } from './exam-tab/ExamTab';
+import { RemedialTestsTab } from './remedial/RemedialTestsTab';
+import { SprintGamesTab } from './sprints/SprintGamesTab';
 
 interface FacultyPortalProps {
   user: User;
@@ -18,7 +32,8 @@ interface FacultyPortalProps {
 
 export const FacultyPortal: React.FC<FacultyPortalProps> = ({
   user,
-  onLogout
+  onLogout,
+  onMonitorExam
 }) => {
   const [activeTab, setActiveTab] = useState('students');
   const [selectedClassId, setSelectedClassId] = useState<string>('all');
@@ -112,41 +127,108 @@ export const FacultyPortal: React.FC<FacultyPortalProps> = ({
               {activeTab === 'students' && (
                 <StudentTab
                   students={students}
+                  classes={classes}
                   onRefresh={() => setRefreshKey((k) => k + 1)}
                 />
               )}
               {activeTab === 'exams' && (
-                <ComingSoon
-                  title="Proctored Examinations"
-                  subtitle="This feature is coming soon and currently under development."
-                  badge="Coming soon"
-                  highlights={[]}
-                  onBack={() => setActiveTab('students')}
+                <ExamTab
+                  user={user}
+                  classes={classes}
+                  selectedClassId={selectedClassId}
+                  onMonitorExam={onMonitorExam}
+                />
+              )}
+              {activeTab === 'remedial' && (
+                <RemedialTestsTab
+                  user={user}
+                  classes={classes}
+                  selectedClassId={selectedClassId}
+                />
+              )}
+              {activeTab === 'sprints-games' && (
+                <SprintGamesTab
+                  user={user}
+                  classes={classes}
+                  selectedClassId={selectedClassId}
                 />
               )}
               {activeTab === 'practice' && (
                 <PracticeTab
+                  user={user}
+                  classes={classes}
+                  selectedClassId={selectedClassId}
                   overview={overview}
                   onRefresh={() => setRefreshKey((k) => k + 1)}
                 />
               )}
               {activeTab === 'questions' && (
-                <ComingSoon
-                  title="Custom Question Authoring"
-                  subtitle="This feature is coming soon and currently under development."
-                  badge="Coming soon"
-                  highlights={[]}
-                  onBack={() => setActiveTab('students')}
+                <QuestionTab
+                  user={user}
+                  classes={classes}
+                  selectedClassId={selectedClassId}
                 />
               )}
               {activeTab === 'sections' && (
-                <ComingSoon
-                  title="Academic Sections"
-                  subtitle="This feature is coming soon and currently under development."
-                  badge="Coming soon"
-                  highlights={[]}
-                  onBack={() => setActiveTab('students')}
+                <SectionTab
+                  classes={classes}
+                  onRefresh={() => setRefreshKey((k) => k + 1)}
                 />
+              )}
+              {activeTab === 'courses' && (
+                <CourseTab
+                  classes={classes}
+                  selectedClassId={selectedClassId}
+                  onMonitorExam={onMonitorExam}
+                  onRefresh={() => setRefreshKey((k) => k + 1)}
+                />
+              )}
+              {activeTab === 'labs' && (
+                <LabTab
+                  user={user}
+                  classes={classes}
+                  selectedClassId={selectedClassId}
+                />
+              )}
+              {activeTab === 'projects' && (
+                <ProjectsTab
+                  user={user}
+                  classes={classes}
+                  selectedClassId={selectedClassId}
+                />
+              )}
+              {activeTab === 'marks-certificates' && (
+                <MarksCertificatesTab
+                  user={user}
+                  classes={classes}
+                  selectedClassId={selectedClassId}
+                />
+              )}
+              {activeTab === 'announcements' && (
+                <AnnouncementTab
+                  user={user}
+                  classes={classes}
+                  selectedClassId={selectedClassId}
+                />
+              )}
+              {activeTab === 'videos' && (
+                <VideosTab
+                  user={user}
+                  classes={classes}
+                  selectedClassId={selectedClassId}
+                />
+              )}
+              {activeTab === 'syllabus' && (
+                <SyllabusTab selectedClassId={selectedClassId} />
+              )}
+              {activeTab === 'contributions' && (
+                <ContributionsTab />
+              )}
+              {activeTab === 'coding-profiles' && (
+                <CodingProfilesTab selectedClassId={selectedClassId} />
+              )}
+              {activeTab === 'monitoring' && user.is_admin && (
+                <FacultyTab classes={classes} />
               )}
             </>
           )}

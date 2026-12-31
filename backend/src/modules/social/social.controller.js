@@ -2,7 +2,20 @@
 const prisma = require('../../db/prisma');
 const socialService = require('./social.service');
 const { limited } = require('../../middlewares/rateLimiter');
+const { facultyInfo } = require('../../middlewares/role.middleware');
 const { bust, bustPrefix } = require('../../db/cache');
+
+async function resolveActiveFaculty(user) {
+  if (!user || user.role !== 'faculty') return { ok: false, admin: false, classes: [] };
+  return facultyInfo(user.id);
+}
+
+function canFacultyAccessClass(fac, classId) {
+  if (!fac?.ok) return false;
+  if (fac.admin) return true;
+  if (classId === null || classId === undefined || classId === '') return false;
+  return Array.isArray(fac.classes) && fac.classes.includes(Number(classId));
+}
 
 const lastPulse = new Map();
 
@@ -26,7 +39,8 @@ async function pulse(req, res) {
       online: rows.filter((r) => r.online).length
     });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    console.error('[socialController error]', err);
+    res.status(500).json({ error: 'Internal server error' });
   }
 }
 
@@ -41,7 +55,8 @@ async function getLeaderboard(req, res) {
       updated: new Date().toISOString()
     });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    console.error('[socialController error]', err);
+    res.status(500).json({ error: 'Internal server error' });
   }
 }
 
@@ -81,7 +96,8 @@ async function recordEvent(req, res) {
     });
     res.json({ ok: true });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    console.error('[socialController error]', err);
+    res.status(500).json({ error: 'Internal server error' });
   }
 }
 
@@ -123,6 +139,7 @@ async function listDiscussions(req, res) {
       }
     });
 
+    const fac = await resolveActiveFaculty(req.user);
     const items = rows.map((d) => ({
       id: d.id,
       title: d.title,
@@ -136,13 +153,13 @@ async function listDiscussions(req, res) {
       replyCount: d._count.replies,
       voteCount: d._count.votes,
       upvoted: d.votes.length > 0,
-      canDelete: d.user_id === req.user.id || req.user.role === 'faculty'
+      canDelete: d.user_id === req.user.id || fac.ok
     }));
 
     res.json({ items });
   } catch (err) {
     console.error('listDiscussions error:', err);
-    res.status(500).json({ error: err.message || 'Failed to load discussions' });
+    res.status(500).json({ error: 'Failed to load discussions' });
   }
 }
 
@@ -168,6 +185,8 @@ async function getDiscussion(req, res) {
 
     if (!d) return res.status(404).json({ error: 'Discussion not found' });
 
+    const fac = await resolveActiveFaculty(req.user);
+
     res.json({
       id: d.id,
       title: d.title,
@@ -181,18 +200,18 @@ async function getDiscussion(req, res) {
       replyCount: d._count.replies,
       voteCount: d._count.votes,
       upvoted: d.votes.length > 0,
-      canDelete: d.user_id === req.user.id || req.user.role === 'faculty',
+      canDelete: d.user_id === req.user.id || fac.ok,
       replies: d.replies.map((r) => ({
         id: r.id,
         body: r.body,
         created_at: r.created_at,
         author: formatAuthor(r.author),
-        canDelete: r.user_id === req.user.id || req.user.role === 'faculty'
+        canDelete: r.user_id === req.user.id || fac.ok
       }))
     });
   } catch (err) {
     console.error('getDiscussion error:', err);
-    res.status(500).json({ error: err.message || 'Failed to load discussion' });
+    res.status(500).json({ error: 'Failed to load discussion' });
   }
 }
 
@@ -246,7 +265,7 @@ async function createDiscussion(req, res) {
     });
   } catch (err) {
     console.error('createDiscussion error:', err);
-    res.status(500).json({ error: err.message || 'Failed to create discussion' });
+    res.status(500).json({ error: 'Failed to create discussion' });
   }
 }
 
@@ -287,7 +306,7 @@ async function createReply(req, res) {
     });
   } catch (err) {
     console.error('createReply error:', err);
-    res.status(500).json({ error: err.message || 'Failed to post reply' });
+    res.status(500).json({ error: 'Failed to post reply' });
   }
 }
 
@@ -317,7 +336,7 @@ async function toggleVote(req, res) {
     res.json({ upvoted, voteCount });
   } catch (err) {
     console.error('toggleVote error:', err);
-    res.status(500).json({ error: err.message || 'Failed to toggle vote' });
+    res.status(500).json({ error: 'Failed to toggle vote' });
   }
 }
 
@@ -328,7 +347,9 @@ async function deleteDiscussion(req, res) {
 
     const d = await prisma.discussion.findUnique({ where: { id }, select: { id: true, user_id: true } });
     if (!d) return res.status(404).json({ error: 'Discussion not found' });
-    if (d.user_id !== req.user.id && req.user.role !== 'faculty') {
+
+    const fac = await resolveActiveFaculty(req.user);
+    if (d.user_id !== req.user.id && !fac.ok) {
       return res.status(403).json({ error: 'You can only delete your own discussions.' });
     }
 
@@ -336,18 +357,31 @@ async function deleteDiscussion(req, res) {
     res.json({ ok: true });
   } catch (err) {
     console.error('deleteDiscussion error:', err);
-    res.status(500).json({ error: err.message || 'Failed to delete discussion' });
+    res.status(500).json({ error: 'Failed to delete discussion' });
   }
 }
 
 async function deleteReply(req, res) {
   try {
+    const discussionId = Number(req.params.id);
     const replyId = Number(req.params.replyId);
-    if (!Number.isInteger(replyId) || replyId <= 0) return res.status(400).json({ error: 'Invalid reply id' });
+    if (!Number.isInteger(discussionId) || discussionId <= 0) {
+      return res.status(400).json({ error: 'Invalid discussion id' });
+    }
+    if (!Number.isInteger(replyId) || replyId <= 0) {
+      return res.status(400).json({ error: 'Invalid reply id' });
+    }
 
-    const r = await prisma.discussionReply.findUnique({ where: { id: replyId }, select: { id: true, user_id: true } });
-    if (!r) return res.status(404).json({ error: 'Reply not found' });
-    if (r.user_id !== req.user.id && req.user.role !== 'faculty') {
+    const r = await prisma.discussionReply.findUnique({
+      where: { id: replyId },
+      select: { id: true, user_id: true, discussion_id: true }
+    });
+    if (!r || r.discussion_id !== discussionId) {
+      return res.status(404).json({ error: 'Reply not found' });
+    }
+
+    const fac = await resolveActiveFaculty(req.user);
+    if (r.user_id !== req.user.id && !fac.ok) {
       return res.status(403).json({ error: 'You can only delete your own replies.' });
     }
 
@@ -355,13 +389,13 @@ async function deleteReply(req, res) {
     res.json({ ok: true });
   } catch (err) {
     console.error('deleteReply error:', err);
-    res.status(500).json({ error: err.message || 'Failed to delete reply' });
+    res.status(500).json({ error: 'Failed to delete reply' });
   }
 }
 
 const ALLOWED_CONTRIB_KINDS = new Set(['coding', 'mcq', 'bug']);
 
-function formatContribution(c, reqUser) {
+function formatContribution(c, reqUser, isActiveFac = false) {
   return {
     id: c.id,
     kind: c.kind,
@@ -381,14 +415,18 @@ function formatContribution(c, reqUser) {
     created_at: c.created_at,
     updated_at: c.updated_at,
     author: c.author ? formatAuthor(c.author) : null,
-    canWithdraw: (c.user_id === reqUser.id && c.status === 'pending') || reqUser.role === 'faculty'
+    canWithdraw: (c.user_id === reqUser.id && c.status === 'pending') || isActiveFac
   };
 }
 
 async function listContributions(req, res) {
   try {
-    const isFaculty = req.user.role === 'faculty';
-    const where = isFaculty ? {} : { user_id: req.user.id };
+    const fac = await resolveActiveFaculty(req.user);
+    const where = fac.ok
+      ? fac.admin
+        ? {}
+        : { OR: [{ user_id: req.user.id }, { author: { class_id: { in: fac.classes || [] } } }] }
+      : { user_id: req.user.id };
 
     const rows = await prisma.contribution.findMany({
       where,
@@ -399,7 +437,7 @@ async function listContributions(req, res) {
       }
     });
 
-    const items = rows.map((r) => formatContribution(r, req.user));
+    const items = rows.map((r) => formatContribution(r, req.user, fac.ok));
     const summary = {
       total: items.length,
       pending: items.filter((i) => i.status === 'pending').length,
@@ -407,10 +445,10 @@ async function listContributions(req, res) {
       rejected: items.filter((i) => i.status === 'rejected').length
     };
 
-    res.json({ items, summary, canReview: isFaculty });
+    res.json({ items, summary, canReview: fac.ok });
   } catch (err) {
     console.error('listContributions error:', err);
-    res.status(500).json({ error: err.message || 'Failed to load contributions' });
+    res.status(500).json({ error: 'Failed to load contributions' });
   }
 }
 
@@ -479,14 +517,15 @@ async function createContribution(req, res) {
     res.status(201).json(formatContribution(created, req.user));
   } catch (err) {
     console.error('createContribution error:', err);
-    res.status(500).json({ error: err.message || 'Failed to submit contribution' });
+    res.status(500).json({ error: 'Failed to submit contribution' });
   }
 }
 
 async function reviewContribution(req, res) {
   try {
-    if (req.user.role !== 'faculty') {
-      return res.status(403).json({ error: 'Only faculty can review contributions.' });
+    const fac = req.fac || (await resolveActiveFaculty(req.user));
+    if (!fac.ok) {
+      return res.status(403).json({ error: 'Only active faculty can review contributions.' });
     }
     const id = Number(req.params.id);
     if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: 'Invalid contribution id' });
@@ -497,8 +536,15 @@ async function reviewContribution(req, res) {
     }
     const review_note = req.body?.review_note ? String(req.body.review_note).trim().slice(0, 1000) : null;
 
-    const existing = await prisma.contribution.findUnique({ where: { id } });
+    const existing = await prisma.contribution.findUnique({
+      where: { id },
+      include: { author: { select: { class_id: true } } }
+    });
     if (!existing) return res.status(404).json({ error: 'Contribution not found' });
+
+    if (!fac.admin && existing.user_id !== req.user.id && !canFacultyAccessClass(fac, existing.author?.class_id)) {
+      return res.status(403).json({ error: 'You do not have permission to review this contribution.' });
+    }
 
     const updated = await prisma.contribution.update({
       where: { id },
@@ -517,6 +563,7 @@ async function reviewContribution(req, res) {
       if (existing.kind === 'coding' || existing.kind === 'mcq') {
         const slug = `contrib-${existing.id}-${Date.now().toString(36)}`;
         const isMcq = existing.kind === 'mcq';
+        const publishedClassId = fac.admin ? null : (existing.author?.class_id ?? null);
         await prisma.question
           .create({
             data: {
@@ -533,7 +580,7 @@ async function reviewContribution(req, res) {
               level: existing.level || 2,
               interview: true,
               active: true,
-              class_id: null,
+              class_id: publishedClassId,
               created_by: req.user.id,
               samples:
                 !isMcq && (existing.sample_input || existing.sample_out)
@@ -566,10 +613,10 @@ async function reviewContribution(req, res) {
       bustPrefix('items:', 'publicItems:', 'summaryItems:', 'faculty:overview:');
     }
 
-    res.json(formatContribution(updated, req.user));
+    res.json(formatContribution(updated, req.user, fac.ok));
   } catch (err) {
     console.error('reviewContribution error:', err);
-    res.status(500).json({ error: err.message || 'Failed to review contribution' });
+    res.status(500).json({ error: 'Failed to review contribution' });
   }
 }
 
@@ -578,11 +625,18 @@ async function deleteContribution(req, res) {
     const id = Number(req.params.id);
     if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: 'Invalid contribution id' });
 
-    const existing = await prisma.contribution.findUnique({ where: { id } });
+    const existing = await prisma.contribution.findUnique({
+      where: { id },
+      include: { author: { select: { class_id: true } } }
+    });
     if (!existing) return res.status(404).json({ error: 'Contribution not found' });
 
     const isOwnerPending = existing.user_id === req.user.id && existing.status === 'pending';
-    if (!isOwnerPending && req.user.role !== 'faculty') {
+    const fac = await resolveActiveFaculty(req.user);
+    const isAuthorizedFaculty =
+      fac.ok && (fac.admin || existing.user_id === req.user.id || canFacultyAccessClass(fac, existing.author?.class_id));
+
+    if (!isOwnerPending && !isAuthorizedFaculty) {
       return res.status(403).json({ error: 'You can only withdraw your own pending submissions.' });
     }
 
@@ -590,7 +644,7 @@ async function deleteContribution(req, res) {
     res.json({ ok: true });
   } catch (err) {
     console.error('deleteContribution error:', err);
-    res.status(500).json({ error: err.message || 'Failed to delete contribution' });
+    res.status(500).json({ error: 'Failed to delete contribution' });
   }
 }
 

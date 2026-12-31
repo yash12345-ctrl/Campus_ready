@@ -50,6 +50,11 @@ async function getClassBoard(cls) {
   let rows;
   if (cls === 'all') {
     rows = full.map((r) => ({ ...r }));
+  } else if (Array.isArray(cls)) {
+    const allowed = new Set(cls.map(Number).filter((n) => Number.isInteger(n) && n > 0));
+    rows = full
+      .filter((r) => r.class_id !== null && allowed.has(Number(r.class_id)))
+      .map((r) => ({ ...r }));
   } else {
     const want = cls === undefined || cls === null || cls === '' ? null : Number(cls);
     rows = full.filter((r) => (r.class_id === null ? null : Number(r.class_id)) === want).map((r) => ({ ...r }));

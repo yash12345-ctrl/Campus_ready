@@ -7,6 +7,18 @@ import {
   Code2,
   HelpCircle,
   Layers,
+  GraduationCap,
+  Megaphone,
+  Trophy,
+  ShieldCheck,
+  Video,
+  ListChecks,
+  GitPullRequest,
+  FlaskConical,
+  FolderKanban,
+  Award,
+  RotateCcw,
+  Swords,
   LogOut
 } from 'lucide-react';
 
@@ -19,6 +31,7 @@ interface FacultySideBarProps {
 }
 
 export const FacultySideBar: React.FC<FacultySideBarProps> = ({
+  user,
   activeTab,
   onSelectTab,
   studentCount,
@@ -54,6 +67,26 @@ export const FacultySideBar: React.FC<FacultySideBarProps> = ({
           </button>
 
           <button
+            className={`faculty-sb-link ${activeTab === 'remedial' ? 'active' : ''}`}
+            onClick={() => onSelectTab('remedial')}
+          >
+            <span className="faculty-sb-link-main">
+              <RotateCcw size={16} />
+              <span>Remedial Tests</span>
+            </span>
+          </button>
+
+          <button
+            className={`faculty-sb-link ${activeTab === 'sprints-games' ? 'active' : ''}`}
+            onClick={() => onSelectTab('sprints-games')}
+          >
+            <span className="faculty-sb-link-main">
+              <Swords size={16} />
+              <span>Sprints &amp; Games</span>
+            </span>
+          </button>
+
+          <button
             className={`faculty-sb-link ${activeTab === 'questions' ? 'active' : ''}`}
             onClick={() => onSelectTab('questions')}
           >
@@ -72,6 +105,86 @@ export const FacultySideBar: React.FC<FacultySideBarProps> = ({
               <span>Sections</span>
             </span>
           </button>
+
+          <button
+            className={`faculty-sb-link ${activeTab === 'courses' ? 'active' : ''}`}
+            onClick={() => onSelectTab('courses')}
+          >
+            <span className="faculty-sb-link-main">
+              <GraduationCap size={16} />
+              <span>Courses</span>
+            </span>
+          </button>
+
+          <button
+            className={`faculty-sb-link ${activeTab === 'labs' ? 'active' : ''}`}
+            onClick={() => onSelectTab('labs')}
+          >
+            <span className="faculty-sb-link-main">
+              <FlaskConical size={16} />
+              <span>Labs</span>
+            </span>
+          </button>
+
+          <button
+            className={`faculty-sb-link ${activeTab === 'projects' ? 'active' : ''}`}
+            onClick={() => onSelectTab('projects')}
+          >
+            <span className="faculty-sb-link-main">
+              <FolderKanban size={16} />
+              <span>Projects &amp; Viva</span>
+            </span>
+          </button>
+
+          <button
+            className={`faculty-sb-link ${activeTab === 'marks-certificates' ? 'active' : ''}`}
+            onClick={() => onSelectTab('marks-certificates')}
+          >
+            <span className="faculty-sb-link-main">
+              <Award size={16} />
+              <span>Marks &amp; Certificates</span>
+            </span>
+          </button>
+
+          <button
+            className={`faculty-sb-link ${activeTab === 'announcements' ? 'active' : ''}`}
+            onClick={() => onSelectTab('announcements')}
+          >
+            <span className="faculty-sb-link-main">
+              <Megaphone size={16} />
+              <span>Announcements</span>
+            </span>
+          </button>
+
+          <button
+            className={`faculty-sb-link ${activeTab === 'videos' ? 'active' : ''}`}
+            onClick={() => onSelectTab('videos')}
+          >
+            <span className="faculty-sb-link-main">
+              <Video size={16} />
+              <span>Videos</span>
+            </span>
+          </button>
+
+          <button
+            className={`faculty-sb-link ${activeTab === 'syllabus' ? 'active' : ''}`}
+            onClick={() => onSelectTab('syllabus')}
+          >
+            <span className="faculty-sb-link-main">
+              <ListChecks size={16} />
+              <span>Syllabus</span>
+            </span>
+          </button>
+
+          <button
+            className={`faculty-sb-link ${activeTab === 'contributions' ? 'active' : ''}`}
+            onClick={() => onSelectTab('contributions')}
+          >
+            <span className="faculty-sb-link-main">
+              <GitPullRequest size={16} />
+              <span>Contributions</span>
+            </span>
+          </button>
         </div>
 
         <div className="faculty-sb-group">
@@ -86,6 +199,28 @@ export const FacultySideBar: React.FC<FacultySideBarProps> = ({
               <span>Practice</span>
             </span>
           </button>
+
+          <button
+            className={`faculty-sb-link ${activeTab === 'coding-profiles' ? 'active' : ''}`}
+            onClick={() => onSelectTab('coding-profiles')}
+          >
+            <span className="faculty-sb-link-main">
+              <Trophy size={16} />
+              <span>Coding Profiles</span>
+            </span>
+          </button>
+
+          {user.is_admin && (
+            <button
+              className={`faculty-sb-link ${activeTab === 'monitoring' ? 'active' : ''}`}
+              onClick={() => onSelectTab('monitoring')}
+            >
+              <span className="faculty-sb-link-main">
+                <ShieldCheck size={16} />
+                <span>Shared Monitoring</span>
+              </span>
+            </button>
+          )}
         </div>
       </div>
 

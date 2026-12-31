@@ -18,6 +18,21 @@ import { HomeDashboard } from './home-dashboard/HomeDashboard';
 import { MobileNav } from './mobile-nav/MobileNav';
 import { DesktopRequiredModal } from '../pop-up';
 
+const MyCourses = lazy(() =>
+  tabLoaders.courses().then((m) => ({ default: m.MyCourses }))
+);
+const StudentLabs = lazy(() =>
+  tabLoaders.labs().then((m) => ({ default: m.StudentLabs }))
+);
+const StudentProjects = lazy(() =>
+  tabLoaders.projects().then((m) => ({ default: m.StudentProjects }))
+);
+const StudentMarksCertificates = lazy(() =>
+  tabLoaders['marks-certificates']().then((m) => ({ default: m.StudentMarksCertificates }))
+);
+const StudentVideos = lazy(() =>
+  tabLoaders.videos().then((m) => ({ default: m.StudentVideos }))
+);
 const Practice = lazy(() => tabLoaders['practice-topics']().then((m) => ({ default: m.Practice })));
 const ProblemSolving = lazy(() =>
   tabLoaders['problem-solving']().then((m) => ({ default: m.ProblemSolving }))
@@ -36,6 +51,12 @@ const Leaderboard = lazy(() =>
 );
 const StudentExam = lazy(() =>
   tabLoaders['student-exam']().then((m) => ({ default: m.StudentExam }))
+);
+const StudentRemedial = lazy(() =>
+  tabLoaders.remedial().then((m) => ({ default: m.StudentRemedial }))
+);
+const StudentSprintGames = lazy(() =>
+  tabLoaders['sprints-games']().then((m) => ({ default: m.StudentSprintGames }))
 );
 const MyProgress = lazy(() =>
   tabLoaders.progress().then((m) => ({ default: m.MyProgress }))
@@ -95,6 +116,7 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
   const initialCache = initialCacheRef.current;
 
   const [activeTab, setActiveTab] = useState<string>('home');
+  const [selectedCourseId, setSelectedCourseId] = useState<number | null>(null);
   const [initialLoading, setInitialLoading] = useState<boolean>(() => !initialCache);
   const [progress, setProgress] = useState<Progress>(
     () =>
@@ -375,7 +397,15 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
         {!isExamFocusMode && (
           <SideBar
             activeTab={activeTab}
-            onNavigateTab={(tab) => handleNavigateTab(tab)}
+            selectedCourseId={selectedCourseId}
+            onNavigateTab={(tab) => {
+              if (tab === 'courses') setSelectedCourseId(null);
+              handleNavigateTab(tab);
+            }}
+            onSelectCourse={(courseId) => {
+              setSelectedCourseId(courseId);
+              handleNavigateTab('courses');
+            }}
             onPrefetchTab={preloadTab}
             user={user}
             progress={progress}
@@ -490,9 +520,34 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({
 
             {activeTab === 'leaderboard' && <Leaderboard currentRegNo={user.reg_no} />}
 
+            {activeTab === 'courses' && (
+              <MyCourses
+                topics={topics}
+                initialCourseId={selectedCourseId}
+                onCourseSelectionChange={setSelectedCourseId}
+                onOpenMaze={() => onNavigateGlobal('maze')}
+                onSelectTopic={handleSelectTopic}
+                onOpenPractice={() => handleNavigateTab('practice-topics')}
+                onEnterExam={(examId) => onNavigateGlobal('exam', examId)}
+              />
+            )}
+
+            {activeTab === 'labs' && (
+              <StudentLabs onSelectQuestion={handleSelectQuestion} />
+            )}
+
+            {activeTab === 'projects' && <StudentProjects />}
+
+            {activeTab === 'marks-certificates' && <StudentMarksCertificates />}
+
+            {activeTab === 'videos' && <StudentVideos />}
+
             {activeTab === 'student-exam' && (
               <StudentExam onEnterExam={(examId) => onNavigateGlobal('exam', examId)} />
             )}
+
+            {activeTab === 'remedial' && <StudentRemedial />}
+            {activeTab === 'sprints-games' && <StudentSprintGames />}
           </Suspense>
         </main>
       </div>

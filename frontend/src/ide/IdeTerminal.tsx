@@ -45,22 +45,29 @@ export const IdeTerminal = forwardRef<IdeTerminalHandle, IdeTerminalProps>(
       return new Promise((resolve, reject) => {
         const token = getToken() || '';
         const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-        const ws = new WebSocket(`${proto}//${window.location.host}/ws/terminal?token=${encodeURIComponent(token)}`);
+        const ws = new WebSocket(`${proto}//${window.location.host}/ws/terminal`);
         wsRef.current = ws;
+        let settled = false;
 
         ws.onopen = () => {
-          onStatusRef.current?.('idle');
-          resolve(ws);
+          ws.send(JSON.stringify({ type: 'auth', token }));
         };
 
         ws.onerror = () => {
           onStatusRef.current?.('disconnected');
-          reject(new Error('Unable to connect to terminal server'));
+          if (!settled) {
+            settled = true;
+            reject(new Error('Unable to connect to terminal server'));
+          }
         };
 
         ws.onclose = () => {
           if (wsRef.current === ws) wsRef.current = null;
           onStatusRef.current?.('disconnected');
+          if (!settled) {
+            settled = true;
+            reject(new Error('Terminal authentication closed'));
+          }
         };
 
         ws.onmessage = (ev) => {
@@ -68,6 +75,14 @@ export const IdeTerminal = forwardRef<IdeTerminalHandle, IdeTerminalProps>(
           try {
             msg = JSON.parse(ev.data);
           } catch {
+            return;
+          }
+          if (msg.type === 'auth_ok') {
+            if (!settled) {
+              settled = true;
+              onStatusRef.current?.('idle');
+              resolve(ws);
+            }
             return;
           }
           const term = termRef.current;

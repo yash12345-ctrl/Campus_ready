@@ -387,6 +387,48 @@
   background: var(--as-line);
 }
 
+.as-check-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 14px;
+  border-radius: 9px;
+  border: 1px solid var(--as-line);
+  background: var(--as-subtle);
+  cursor: pointer;
+  user-select: none;
+  transition: border-color 0.12s ease, background-color 0.12s ease;
+}
+
+.as-check-row:hover {
+  border-color: var(--as-line-strong);
+  background: #f4f4f5;
+}
+
+.as-check-row input[type='checkbox'] {
+  width: 16px;
+  height: 16px;
+  min-width: 16px;
+  margin: 0;
+  flex: 0 0 16px;
+  accent-color: var(--as-ink);
+  cursor: pointer;
+}
+
+.as-check-row strong {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--as-ink);
+}
+
+.as-check-row span {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--as-muted);
+}
+
 .as-nav-short {
   display: none;
 }
@@ -398,7 +440,7 @@
   }
   .as-nav {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     padding: 3px;
     border-radius: 11px;
     background: #eceef2;

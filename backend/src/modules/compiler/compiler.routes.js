@@ -8,6 +8,7 @@ const { xpFor } = require('../../config/constants');
 const compiler = require('./compiler.service');
 const { checkMaze } = require('./mazeVerifier');
 const studentService = require('../student/student.service');
+const fnQuestion = require('../faculty/functionQuestion.service');
 
 router.post('/submit', auth, async (req, res) => {
   try {
@@ -24,7 +25,11 @@ router.post('/submit', auth, async (req, res) => {
     if (!compileAllowed(req, res)) return;
 
     const all = [...(it.samples || []), ...(it.tests || [])];
-    const run = await compiler.runTests(source_code, all, language);
+    const execSource = it.fn_spec ? fnQuestion.wrapFunctionSource(source_code, it.fn_spec, language) : source_code;
+    const run = await compiler.runTests(execSource, all, language, {
+      compareMode: it.compare_mode || 'exact',
+      files: it.files || null
+    });
     const passed = run.results.filter((r) => r.pass).length;
     const success = !run.compile_output && passed === all.length;
     const pts = xpFor(it);
@@ -55,7 +60,8 @@ router.post('/submit', auth, async (req, res) => {
     });
   } catch (err) {
     console.error('Submit error:', err);
-    res.status(500).json({ error: err.message || 'Server error during submission' });
+    const safeMsg = err?.code === 'COMPILER_DOWN' || err?.code === 'NO_COMPILER' ? err.message : 'Server error during submission';
+    res.status(500).json({ error: safeMsg });
   }
 });
 
@@ -69,13 +75,14 @@ router.post('/run', auth, async (req, res) => {
 
     const maze = /^maze-(10|[1-9])$/.test(activity_id);
     const n = maze ? Number(activity_id.slice(5)) : 0;
-    const practice = !maze && activity_id !== 'code' && (await studentService.findItem(activity_id));
+    const practice = !maze && activity_id !== 'code' && (await studentService.findItemFor(req.user, activity_id));
     if (!maze && !practice && activity_id !== 'code') {
       return res.status(400).json({ error: 'Invalid activity' });
     }
     if (!compileAllowed(req, res)) return;
 
-    const x = await compiler.execute(source_code, stdin, { lang });
+    const execSource = practice?.fn_spec ? fnQuestion.wrapFunctionSource(source_code, practice.fn_spec, lang) : source_code;
+    const x = await compiler.execute(execSource, stdin, { lang, files: practice?.files || null });
     const success = maze ? x.status === 'ok' && checkMaze(n, x.stdout) : false;
     let awarded = 0, progress = null;
 
@@ -116,7 +123,8 @@ router.post('/run', auth, async (req, res) => {
     });
   } catch (err) {
     console.error('Run error:', err);
-    res.status(500).json({ error: err.message || 'Execution failed' });
+    const safeMsg = err?.code === 'COMPILER_DOWN' || err?.code === 'NO_COMPILER' ? err.message : 'Execution failed';
+    res.status(500).json({ error: safeMsg });
   }
 });
 

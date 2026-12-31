@@ -2,6 +2,11 @@ import { prefetchTabData } from '../api/cache';
 
 // Shared dynamic import loaders so React.lazy and hover/idle preload reuse the exact same module chunk
 export const tabLoaders = {
+  courses: () => import('./my-courses/MyCourses'),
+  labs: () => import('./labs/StudentLabs'),
+  projects: () => import('./projects/StudentProjects'),
+  'marks-certificates': () => import('./marks-certificates/StudentMarksCertificates'),
+  videos: () => import('./videos/StudentVideos'),
   'practice-topics': () => import('../practice/Practice'),
   'problem-solving': () => import('./problem-solving/ProblemSolving'),
   'interview-prep': () => import('./interview-prep/InterviewPrep'),
@@ -9,6 +14,8 @@ export const tabLoaders = {
   playground: () => import('./playground/Playground'),
   leaderboard: () => import('./leaderboard/Leaderboard'),
   'student-exam': () => import('./student-exam/StudentExam'),
+  remedial: () => import('./remedial/StudentRemedial'),
+  'sprints-games': () => import('./sprints/StudentSprintGames'),
   progress: () => import('./my-progress/MyProgress'),
   submissions: () => import('./my-submissions/MySubmissions'),
   discuss: () => import('./discuss/Discuss'),
@@ -47,6 +54,11 @@ export function scheduleIdleChunkPreload(): () => void {
   if (typeof window === 'undefined') return () => {};
 
   const priorityTabs: PreloadableTab[] = [
+    'courses',
+    'labs',
+    'projects',
+    'marks-certificates',
+    'videos',
     'practice-topics',
     'problem-solving',
     'leaderboard',
@@ -56,6 +68,7 @@ export function scheduleIdleChunkPreload(): () => void {
     'interview-prep',
     'contribute',
     'student-exam',
+    'remedial',
     'settings'
   ];
 

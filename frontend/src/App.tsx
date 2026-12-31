@@ -9,8 +9,7 @@ import {
   setCachedUser,
   isTokenExpired,
   refreshSessionIfNeeded,
-  SESSION_EXPIRED_EVENT,
-  TOKEN_STORAGE_KEY
+  SESSION_EXPIRED_EVENT
 } from './api/client';
 import {
   fetchStudentBootstrap,
@@ -139,24 +138,16 @@ export const App: React.FC = () => {
     void syncCurrentUser(true);
   }, [syncCurrentUser]);
 
-  // Global session-expired listener + multi-tab logout sync
+  // Global session-expired listener (scoped per tab via sessionStorage)
   useEffect(() => {
     const onSessionExpired = (e: Event) => {
       const detail = (e as CustomEvent<{ message?: string }>).detail;
       resetToLogin(detail?.message || 'Your session has expired. Please sign in again.');
     };
 
-    const onStorage = (e: StorageEvent) => {
-      if (e.key === TOKEN_STORAGE_KEY && !e.newValue) {
-        resetToLogin('You were signed out in another tab.');
-      }
-    };
-
     window.addEventListener(SESSION_EXPIRED_EVENT, onSessionExpired);
-    window.addEventListener('storage', onStorage);
     return () => {
       window.removeEventListener(SESSION_EXPIRED_EVENT, onSessionExpired);
-      window.removeEventListener('storage', onStorage);
     };
   }, [resetToLogin]);
 
@@ -201,6 +192,7 @@ export const App: React.FC = () => {
   };
 
   const handleLogout = () => {
+    void apiRequest('/auth/logout', { method: 'POST' }).catch(() => {});
     clearToken();
     resetToLogin(null);
   };

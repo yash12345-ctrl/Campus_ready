@@ -42,6 +42,7 @@ pnpm-debug.log*
 .cache/
 .vite/
 coverage/
+backend/uploads/
 
 # Compiler / temporary runner artifacts
 *.o

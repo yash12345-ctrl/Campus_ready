@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import './HomeDashboard.css';
 import { User, Progress, Topic, Question, Track, LeaderboardEntry, Exam, DailyStatus } from '../../types';
 import { apiRequest } from '../../api/client';
-import { ArrowRight, ArrowUpRight, Calendar, Check, ChevronRight, CircleCheck, Clock, Flame, LayoutGrid, Sparkles, Trophy, Zap } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, Calendar, Check, ChevronLeft, ChevronRight, CircleCheck, Clock, Flame, LayoutGrid, Megaphone, Pin, Sparkles, Trophy, X, Zap } from 'lucide-react';
 
 interface HomeDashboardProps {
   user: User;
@@ -69,7 +69,59 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
   const [upcomingExams, setUpcomingExams] = useState<Exam[]>(
     () => initialExams?.slice(0, 3) || []
   );
+  const [announcements, setAnnouncements] = useState<
+    { id: number; title: string; body: string; pinned: boolean; created_at: string; updated_at?: string; class_code?: string | null; author?: { name: string } | null }[]
+  >([]);
+  const [popupIdx, setPopupIdx] = useState<number | null>(null);
+  const [seenKeys, setSeenKeys] = useState<string[]>(() => {
+    try {
+      const raw = localStorage.getItem(`cr_seen_announcements_${user.reg_no}`);
+      return raw ? JSON.parse(raw) : [];
+    } catch {
+      return [];
+    }
+  });
   const [nextResetLabel, setNextResetLabel] = useState<string>('');
+
+  const annKey = (a: { id: number; created_at: string; updated_at?: string }) =>
+    `${a.id}:${a.updated_at || a.created_at}`;
+
+  const markAnnouncementSeen = (key: string) => {
+    setSeenKeys((prev) => {
+      if (prev.includes(key)) return prev;
+      const next = [...prev.slice(-49), key];
+      try {
+        localStorage.setItem(`cr_seen_announcements_${user.reg_no}`, JSON.stringify(next));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  };
+
+  useEffect(() => {
+    let active = true;
+    apiRequest<{ announcements: any[] }>('/student/announcements')
+      .then((res) => {
+        if (!active || !Array.isArray(res?.announcements)) return;
+        const list = res.announcements.slice(0, 10);
+        setAnnouncements(list);
+        // Auto-open pop-up for the first unseen announcement
+        let stored: string[] = [];
+        try {
+          const raw = localStorage.getItem(`cr_seen_announcements_${user.reg_no}`);
+          stored = raw ? JSON.parse(raw) : [];
+        } catch {
+          stored = [];
+        }
+        const firstUnseen = list.findIndex((a: any) => !stored.includes(`${a.id}:${a.updated_at || a.created_at}`));
+        if (firstUnseen >= 0) {
+          setPopupIdx(firstUnseen);
+        }
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, [user.reg_no]);
 
   useEffect(() => {
     if (initialLeaderboard) {
@@ -469,7 +521,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
                         <span className="hd-task-info">
                           {topicName(nextUnsolved.topic)} · {nextUnsolved.type === 'mcq' ? 'MCQ' : 'Coding'} · +{nextUnsolved.xp || 10} XP
                         </span>
-                        <button className="hd-btn hd-btn-secondary hd-btn-sm" onClick={() => onSelectQuestion(nextUnsolved.id)} id="btn-continue-path">
+                        <button className="hd-btn hd-btn-primary hd-btn-sm" onClick={() => onSelectQuestion(nextUnsolved.id)} id="btn-continue-path">
                           Continue
                         </button>
                       </div>
@@ -504,7 +556,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
               <table className="hd-table">
                 <thead>
                   <tr>
-                    <th className="hd-col-status" aria-label="Status" />
+                    <th className="hd-col-status">Status</th>
                     <th>Problem</th>
                     <th className="hd-col-hide">Topic</th>
                     <th>Difficulty</th>
@@ -519,7 +571,16 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
                     return (
                       <tr key={item.id} onClick={() => onSelectQuestion(item.id)}>
                         <td className="hd-col-status">
-                          <span className={`hd-check ${solved ? 'done' : ''}`}>{solved && <Check size={10} strokeWidth={3} />}</span>
+                          <span className={`hd-status-chip ${solved ? 'done' : 'todo'}`}>
+                            {solved ? (
+                              <>
+                                <Check size={11} strokeWidth={2.5} aria-hidden="true" />
+                                <span>Done</span>
+                              </>
+                            ) : (
+                              <span>Todo</span>
+                            )}
+                          </span>
                         </td>
                         <td className="hd-cell-title">{item.title}</td>
                         <td className="hd-col-hide hd-cell-muted">{topicName(item.topic)}</td>
@@ -591,6 +652,45 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
               <ArrowUpRight size={13} />
             </button>
           </section>
+
+          {announcements.length > 0 && (
+            <section className="hd-panel">
+              <div className="hd-panel-head">
+                <h2 style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                  <Megaphone size={14} /> Announcements
+                </h2>
+                <button
+                  type="button"
+                  className="hd-link"
+                  onClick={() => setPopupIdx(0)}
+                >
+                  Open
+                </button>
+              </div>
+              <ul className="hd-events">
+                {announcements.slice(0, 4).map((a, idx) => {
+                  const isUnseen = !seenKeys.includes(annKey(a));
+                  return (
+                    <li
+                      key={a.id}
+                      onClick={() => setPopupIdx(idx)}
+                      style={{ alignItems: 'flex-start' }}
+                    >
+                      <div className="hd-event-body">
+                        <span className="hd-event-title" style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                          {isUnseen && <span className="hd-ann-unread-dot" />}
+                          {a.pinned && <Pin size={11} color="#2563eb" />}
+                          {a.title}
+                        </span>
+                        <span className="hd-event-sub hd-ann-preview">{a.body}</span>
+                      </div>
+                      <ChevronRight size={15} className="hd-event-arrow" />
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          )}
 
           <section className="hd-panel">
             <div className="hd-panel-head">
@@ -671,6 +771,112 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
           </section>
         </aside>
       </div>
+
+      {popupIdx !== null && announcements[popupIdx] && (() => {
+        const activeAnn = announcements[popupIdx];
+        const totalAnn = announcements.length;
+        const handleAcknowledge = () => {
+          const curKey = annKey(activeAnn);
+          markAnnouncementSeen(curKey);
+          const nextUnseen = announcements.findIndex(
+            (a, i) => i !== popupIdx && !seenKeys.includes(annKey(a)) && annKey(a) !== curKey
+          );
+          if (nextUnseen >= 0) {
+            setPopupIdx(nextUnseen);
+          } else {
+            setPopupIdx(null);
+          }
+        };
+        const handleClose = () => {
+          markAnnouncementSeen(annKey(activeAnn));
+          setPopupIdx(null);
+        };
+        const authorName = activeAnn.author?.name || 'Faculty';
+        const authorInitials = authorName
+          .replace(/^(Dr\.|Prof\.|Mr\.|Ms\.|Mrs\.)\s+/i, '')
+          .trim()
+          .split(/\s+/)
+          .slice(0, 2)
+          .map((w) => w[0]?.toUpperCase() || '')
+          .join('') || 'F';
+        return (
+          <div className="hd-ann-backdrop" onClick={handleClose} role="dialog" aria-modal="true" aria-labelledby="hd-ann-title">
+            <div className="hd-ann-modal" onClick={(e) => e.stopPropagation()}>
+              <div className="hd-ann-modal-top">
+                <div className="hd-ann-modal-tags">
+                  <span className="hd-ann-modal-ico"><Megaphone size={15} /></span>
+                  <span className={`hd-ann-badge ${activeAnn.pinned ? 'pinned' : ''}`}>
+                    {activeAnn.pinned && <Pin size={11} />}
+                    {activeAnn.pinned ? 'Pinned Announcement' : 'Announcement'}
+                  </span>
+                  {totalAnn > 1 && (
+                    <span className="hd-ann-count">{popupIdx + 1} / {totalAnn}</span>
+                  )}
+                </div>
+                <button type="button" className="hd-ann-modal-close" onClick={handleClose} aria-label="Close announcement">
+                  <X size={16} />
+                </button>
+              </div>
+
+              <div className="hd-ann-modal-body">
+                <h3 id="hd-ann-title" className="hd-ann-modal-title">{activeAnn.title}</h3>
+
+                <div className="hd-ann-modal-author">
+                  <span className="hd-ann-avatar">{authorInitials}</span>
+                  <div className="hd-ann-author-text">
+                    <strong>{authorName}</strong>
+                    {activeAnn.created_at && (
+                      <span>
+                        {new Date(activeAnn.created_at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                <div className="hd-ann-modal-divider" />
+
+                <div className="hd-ann-modal-content">{activeAnn.body}</div>
+              </div>
+
+              <div className="hd-ann-modal-foot">
+                <div className="hd-ann-modal-nav">
+                  {totalAnn > 1 ? (
+                    <>
+                      <button
+                        type="button"
+                        className="hd-ann-btn secondary"
+                        disabled={popupIdx === 0}
+                        onClick={() => {
+                          markAnnouncementSeen(annKey(activeAnn));
+                          setPopupIdx((i) => (i !== null && i > 0 ? i - 1 : i));
+                        }}
+                      >
+                        <ChevronLeft size={14} /> Previous
+                      </button>
+                      <button
+                        type="button"
+                        className="hd-ann-btn secondary"
+                        disabled={popupIdx >= totalAnn - 1}
+                        onClick={() => {
+                          markAnnouncementSeen(annKey(activeAnn));
+                          setPopupIdx((i) => (i !== null && i < totalAnn - 1 ? i + 1 : i));
+                        }}
+                      >
+                        Next <ChevronRight size={14} />
+                      </button>
+                    </>
+                  ) : (
+                    <span className="hd-ann-foot-hint">Saved in your Announcements panel</span>
+                  )}
+                </div>
+                <button type="button" className="hd-ann-btn primary" onClick={handleAcknowledge}>
+                  <Check size={14} /> Got it
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 };

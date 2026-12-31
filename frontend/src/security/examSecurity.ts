@@ -8,6 +8,9 @@ export type ViolationReason =
   | 'devtools'
   | 'multi-tab'
   | 'multi-monitor'
+  | 'mouse-leave'
+  | 'phone-detected'
+  | 'camera-off'
   | 'shortcut'
   | 'clipboard'
   | 'navigation';
@@ -27,6 +30,9 @@ export const VIOLATION_WEIGHT: Record<ViolationReason, number> = {
   devtools: 4,
   'multi-tab': 4,
   'multi-monitor': 2,
+  'mouse-leave': 1,
+  'phone-detected': 3,
+  'camera-off': 3,
   shortcut: 2,
   clipboard: 1,
   navigation: 2
@@ -40,6 +46,9 @@ export const VIOLATION_LABEL: Record<ViolationReason, string> = {
   devtools: 'Developer tools detected',
   'multi-tab': 'Opened exam in another tab',
   'multi-monitor': 'Multiple displays detected',
+  'mouse-leave': 'Mouse left the exam window',
+  'phone-detected': 'Mobile phone detected',
+  'camera-off': 'Camera turned off during exam',
   shortcut: 'Restricted key / screenshot attempt',
   clipboard: 'Copy / paste attempt blocked',
   navigation: 'Attempted to leave or navigate back'
@@ -60,6 +69,12 @@ export const VIOLATION_COPY: Record<ViolationReason, string> = {
     'Another tab of this exam was detected open. Close all other tabs immediately.',
   'multi-monitor':
     'An extended secondary monitor was detected. Disconnect extra displays during the exam.',
+  'mouse-leave':
+    'Your mouse cursor left the exam viewport. Keep the pointer inside the exam window.',
+  'phone-detected':
+    'A mobile phone was flagged during proctoring. Put away all external devices immediately.',
+  'camera-off':
+    'Your camera was turned off or disconnected. Questions are hidden until your video is turned back on.',
   shortcut:
     'A restricted shortcut or screenshot key was pressed. All external shortcuts are disabled.',
   clipboard:
@@ -99,6 +114,16 @@ export const isKeyboardLockSupported = (): boolean => {
     keyboard?: { lock?: (keys?: string[]) => Promise<void> };
   };
   return Boolean(nav.keyboard?.lock);
+};
+
+export const isChromeOrEdgeBrowser = (): boolean => {
+  try {
+    const ua = navigator.userAgent || '';
+    if (/Edg\//i.test(ua)) return true;
+    return /Chrome\//i.test(ua) && !/OPR\/|Opera|Firefox|FxiOS/i.test(ua);
+  } catch {
+    return true;
+  }
 };
 
 export const isMultiMonitorDetected = (): boolean => {

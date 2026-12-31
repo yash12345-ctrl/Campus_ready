@@ -1,6 +1,7 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import './StudentTab.css';
 import { apiRequest } from '../../api/client';
+import { Modal, Field, Alert, Toast, compressPhotoFile } from '../shared/FacultyUI';
 import {
   Search,
   Download,
@@ -23,20 +24,31 @@ import {
   AlertTriangle,
   BookOpen,
   ChevronDown,
-  ChevronUp
+  ChevronUp,
+  Pencil,
+  RotateCcw,
+  Trash2,
+  Award,
+  Camera
 } from 'lucide-react';
 
 interface StudentSummary {
   id: string;
   reg_no: string;
   name: string;
+  avatar_url?: string | null;
   email?: string;
   college?: string;
   year?: number | null;
   section?: string;
+  class_id?: number | null;
   class_code?: string;
   class_name?: string;
+  is_rep?: boolean;
+  rep_label?: string | null;
   xp: number;
+  level?: number;
+  level_name?: string;
   solved: number;
   attempts: number;
   streak: number;
@@ -59,13 +71,17 @@ interface StudentAuditData {
     id: string;
     reg_no: string;
     name: string;
+    avatar_url?: string | null;
     email: string;
     phone: string;
     college: string;
     year: number | null;
     section: string;
+    class_id?: number | null;
     class_code: string;
     class_name: string;
+    is_rep?: boolean;
+    rep_label?: string | null;
     created_at: string;
     last_login_at: string | null;
     last_seen: string | null;
@@ -73,6 +89,8 @@ interface StudentAuditData {
   };
   stats: {
     xp: number;
+    level?: number;
+    level_name?: string;
     solved: number;
     total_questions: number;
     attempts: number;
@@ -142,6 +160,7 @@ interface StudentAuditData {
 
 interface StudentTabProps {
   students: StudentSummary[];
+  classes?: { id: number; code: string; name: string }[];
   onRefresh?: () => void;
 }
 
@@ -189,7 +208,7 @@ function formatDateTime(iso?: string | null, withSeconds = false): string {
   }
 }
 
-export const StudentTab: React.FC<StudentTabProps> = ({ students, onRefresh }) => {
+export const StudentTab: React.FC<StudentTabProps> = ({ students, classes = [], onRefresh }) => {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [sortBy, setSortBy] = useState<SortKey>('xp');
@@ -202,6 +221,146 @@ export const StudentTab: React.FC<StudentTabProps> = ({ students, onRefresh }) =
   const [dossierTab, setDossierTab] = useState<DossierTab>('progress');
   const [expandedAttemptId, setExpandedAttemptId] = useState<number | null>(null);
   const [collapsedCheatGroups, setCollapsedCheatGroups] = useState<Record<string, boolean>>({});
+
+  // Edit / Reset / Remove modals inside Student Profile
+  const [profileModal, setProfileModal] = useState<'edit' | 'reset' | null>(null);
+  const [editForm, setEditForm] = useState({ display_name: '', email: '', phone: '', college: '', year: '', section: '', class_id: '' });
+  const [resetForm, setResetForm] = useState({ reset_password: true, new_password: '', reset_progress: false });
+  const [actionSaving, setActionSaving] = useState(false);
+  const [actionErr, setActionErr] = useState('');
+  const [toast, setToast] = useState('');
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const photoInputRef = useRef<HTMLInputElement | null>(null);
+
+  const handlePhotoSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !selectedStudent) return;
+    setUploadingPhoto(true);
+    try {
+      const dataUrl = await compressPhotoFile(file, 256);
+      const res = await apiRequest<{ avatar_url: string | null }>(`/faculty/students/${selectedStudent.id}/photo`, {
+        method: 'POST',
+        body: JSON.stringify({ avatar_url: dataUrl })
+      });
+      setAudit((prev) => (prev ? { ...prev, student: { ...prev.student, avatar_url: res.avatar_url } } : prev));
+      setSelectedStudent((prev) => (prev ? { ...prev, avatar_url: res.avatar_url } : prev));
+      onRefresh?.();
+      notify('Student photo uploaded.');
+    } catch (err: any) {
+      alert(err.message || 'Failed to upload photo');
+    } finally {
+      setUploadingPhoto(false);
+    }
+  };
+
+  const handleRemovePhoto = async () => {
+    if (!selectedStudent) return;
+    setUploadingPhoto(true);
+    try {
+      await apiRequest(`/faculty/students/${selectedStudent.id}/photo`, {
+        method: 'POST',
+        body: JSON.stringify({ avatar_url: null })
+      });
+      setAudit((prev) => (prev ? { ...prev, student: { ...prev.student, avatar_url: null } } : prev));
+      setSelectedStudent((prev) => (prev ? { ...prev, avatar_url: null } : prev));
+      onRefresh?.();
+      notify('Student photo removed.');
+    } catch (err: any) {
+      alert(err.message || 'Failed to remove photo');
+    } finally {
+      setUploadingPhoto(false);
+    }
+  };
+
+  const notify = (msg: string) => {
+    setToast(msg);
+    setTimeout(() => setToast((c) => (c === msg ? '' : c)), 3800);
+  };
+
+  const openEditProfile = () => {
+    if (!audit) return;
+    setActionErr('');
+    setEditForm({
+      display_name: audit.student.name || '',
+      email: audit.student.email || '',
+      phone: audit.student.phone || '',
+      college: audit.student.college || '',
+      year: audit.student.year ? String(audit.student.year) : '',
+      section: audit.student.section || '',
+      class_id: audit.student.class_id ? String(audit.student.class_id) : ''
+    });
+    setProfileModal('edit');
+  };
+
+  const openResetProfile = () => {
+    if (!audit) return;
+    setActionErr('');
+    setResetForm({ reset_password: true, new_password: audit.student.reg_no, reset_progress: false });
+    setProfileModal('reset');
+  };
+
+  const handleSaveProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedStudent) return;
+    setActionSaving(true);
+    setActionErr('');
+    try {
+      const updated = await apiRequest<StudentAuditData>(`/faculty/students/${selectedStudent.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          ...editForm,
+          year: editForm.year ? Number(editForm.year) : null,
+          class_id: editForm.class_id ? Number(editForm.class_id) : null
+        })
+      });
+      setAudit(updated);
+      setProfileModal(null);
+      onRefresh?.();
+      notify(`Updated profile for ${updated.student.name}.`);
+    } catch (err: any) {
+      setActionErr(err.message || 'Failed to update student');
+    } finally {
+      setActionSaving(false);
+    }
+  };
+
+  const handleResetProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedStudent) return;
+    setActionSaving(true);
+    setActionErr('');
+    try {
+      await apiRequest(`/faculty/students/${selectedStudent.id}/reset`, {
+        method: 'POST',
+        body: JSON.stringify(resetForm)
+      });
+      const fresh = await apiRequest<StudentAuditData>(`/faculty/student/${selectedStudent.id}`);
+      setAudit(fresh);
+      setProfileModal(null);
+      onRefresh?.();
+      notify(`Reset completed for ${selectedStudent.name || selectedStudent.reg_no}.`);
+    } catch (err: any) {
+      setActionErr(err.message || 'Failed to reset student');
+    } finally {
+      setActionSaving(false);
+    }
+  };
+
+  const handleRemoveStudent = async () => {
+    if (!selectedStudent) return;
+    if (!confirm(`Remove student "${audit?.student.name || selectedStudent.name}" (${selectedStudent.reg_no}) permanently?`)) return;
+    try {
+      await apiRequest(`/faculty/students/${selectedStudent.id}`, { method: 'DELETE' });
+      const removedName = audit?.student.name || selectedStudent.reg_no;
+      setSelectedStudent(null);
+      setAudit(null);
+      onRefresh?.();
+      notify(`Removed student ${removedName}.`);
+    } catch (err: any) {
+      alert(err.message || 'Failed to remove student');
+    }
+  };
 
   const groupedCheating = useMemo(() => {
     if (!audit?.cheatingTimeline?.length) return [];
@@ -512,8 +671,12 @@ export const StudentTab: React.FC<StudentTabProps> = ({ students, onRefresh }) =
                 >
                   <div className="st-box-head">
                     <div className="st-box-identity">
-                      <div className={`st-avatar ${s.online ? 'online' : ''}`}>
-                        {getInitials(s.name, s.reg_no)}
+                      <div className={`st-avatar ${s.online ? 'online' : ''}`} style={s.avatar_url ? { padding: 0, overflow: 'visible' } : undefined}>
+                        {s.avatar_url ? (
+                          <img src={s.avatar_url} alt={s.name || s.reg_no} style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '50%' }} />
+                        ) : (
+                          getInitials(s.name, s.reg_no)
+                        )}
                         <span className={`st-presence-dot ${s.online ? 'on' : 'off'}`} />
                       </div>
                       <div className="st-box-title-wrap">
@@ -541,6 +704,14 @@ export const StudentTab: React.FC<StudentTabProps> = ({ students, onRefresh }) =
 
                   <div className="st-box-tags">
                     {s.class_code && <span className="st-meta-chip">{s.class_code}</span>}
+                    <span className="fp-pill" style={{ fontSize: 11 }}>
+                      Lv.{s.level || Math.floor((s.xp || 0) / 70) + 1} {s.level_name || 'Beginner'}
+                    </span>
+                    {s.is_rep && (
+                      <span className="fp-pill blue" style={{ fontSize: 11 }}>
+                        <Award size={10} /> {s.rep_label || 'CR'}
+                      </span>
+                    )}
                     {s.college && (
                       <span className="st-meta-chip muted" title={s.college}>
                         {s.college}
@@ -613,12 +784,28 @@ export const StudentTab: React.FC<StudentTabProps> = ({ students, onRefresh }) =
             {/* Dossier Header */}
             <div className="st-dossier-head">
               <div className="st-dossier-user">
-                <div className={`st-avatar lg ${selectedStudent.online ? 'online' : ''}`}>
-                  {getInitials(selectedStudent.name, selectedStudent.reg_no)}
+                <div className={`st-avatar lg ${selectedStudent.online ? 'online' : ''}`} style={(audit?.student.avatar_url ?? selectedStudent.avatar_url) ? { padding: 0, overflow: 'hidden' } : undefined}>
+                  {(audit?.student.avatar_url ?? selectedStudent.avatar_url) ? (
+                    <img
+                      src={audit?.student.avatar_url ?? selectedStudent.avatar_url ?? ''}
+                      alt={audit?.student.name || selectedStudent.name || selectedStudent.reg_no}
+                      style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '50%' }}
+                    />
+                  ) : (
+                    getInitials(selectedStudent.name, selectedStudent.reg_no)
+                  )}
                 </div>
                 <div>
                   <div className="st-dossier-name-row">
                     <h2>{audit?.student.name || selectedStudent.name || selectedStudent.reg_no}</h2>
+                    <span className="fp-pill">
+                      Lv.{audit?.stats.level || selectedStudent.level || Math.floor((selectedStudent.xp || 0) / 70) + 1} {audit?.stats.level_name || selectedStudent.level_name || 'Beginner'}
+                    </span>
+                    {(audit?.student.is_rep ?? selectedStudent.is_rep) && (
+                      <span className="fp-pill blue">
+                        <Award size={11} /> {audit?.student.rep_label || selectedStudent.rep_label || 'Class Rep'}
+                      </span>
+                    )}
                     <span className={`st-status-pill ${(audit?.student.online ?? selectedStudent.online) ? 'online' : 'offline'}`}>
                       <span className="st-status-dot" />
                       {(audit?.student.online ?? selectedStudent.online) ? 'Online' : 'Offline'}
@@ -660,14 +847,38 @@ export const StudentTab: React.FC<StudentTabProps> = ({ students, onRefresh }) =
                 </div>
               </div>
 
-              <button
-                type="button"
-                className="st-close-btn"
-                onClick={() => setSelectedStudent(null)}
-                aria-label="Close student report"
-              >
-                <X size={16} />
-              </button>
+              <div className="fp-actions">
+                {audit && (
+                  <>
+                    <input ref={photoInputRef} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={handlePhotoSelect} />
+                    <button type="button" className="fp-btn fp-btn-secondary fp-btn-sm" disabled={uploadingPhoto} onClick={() => photoInputRef.current?.click()}>
+                      <Camera size={13} /> {uploadingPhoto ? 'Uploading...' : (audit.student.avatar_url ? 'Change Photo' : 'Upload Photo')}
+                    </button>
+                    {audit.student.avatar_url && (
+                      <button type="button" className="fp-link-btn" style={{ color: 'var(--fp-muted)' }} onClick={handleRemovePhoto}>
+                        Remove Photo
+                      </button>
+                    )}
+                    <button type="button" className="fp-btn fp-btn-secondary fp-btn-sm" onClick={openEditProfile}>
+                      <Pencil size={13} /> Edit
+                    </button>
+                    <button type="button" className="fp-btn fp-btn-secondary fp-btn-sm" onClick={openResetProfile}>
+                      <RotateCcw size={13} /> Reset
+                    </button>
+                    <button type="button" className="fp-icon-btn danger" title="Remove student" onClick={handleRemoveStudent}>
+                      <Trash2 size={14} />
+                    </button>
+                  </>
+                )}
+                <button
+                  type="button"
+                  className="st-close-btn"
+                  onClick={() => setSelectedStudent(null)}
+                  aria-label="Close student report"
+                >
+                  <X size={16} />
+                </button>
+              </div>
             </div>
 
             {auditLoading ? (
@@ -1022,6 +1233,79 @@ export const StudentTab: React.FC<StudentTabProps> = ({ students, onRefresh }) =
             ) : null}
           </div>
         </div>
+      )}
+      <Toast message={toast} />
+
+      {profileModal === 'edit' && audit && (
+        <Modal title={`Edit Student — ${audit.student.reg_no}`} subtitle="Update profile details or move student to another section." onClose={() => setProfileModal(null)}>
+          {actionErr && <Alert kind="error">{actionErr}</Alert>}
+          <form className="fp-form" onSubmit={handleSaveProfile}>
+            <Field label="Full Name *">
+              <input required value={editForm.display_name} onChange={(e) => setEditForm({ ...editForm, display_name: e.target.value })} />
+            </Field>
+            <div className="fp-form-grid">
+              <Field label="Email">
+                <input type="email" value={editForm.email} onChange={(e) => setEditForm({ ...editForm, email: e.target.value })} />
+              </Field>
+              <Field label="Phone">
+                <input value={editForm.phone} onChange={(e) => setEditForm({ ...editForm, phone: e.target.value })} />
+              </Field>
+            </div>
+            <div className="fp-form-grid">
+              <Field label="Assigned Section">
+                <select value={editForm.class_id} onChange={(e) => setEditForm({ ...editForm, class_id: e.target.value })}>
+                  <option value="">Unassigned</option>
+                  {classes.map((c) => <option key={c.id} value={c.id}>{c.code} — {c.name}</option>)}
+                </select>
+              </Field>
+              <Field label="Year (1–6)">
+                <select value={editForm.year} onChange={(e) => setEditForm({ ...editForm, year: e.target.value })}>
+                  <option value="">Not specified</option>
+                  {[1, 2, 3, 4, 5, 6].map((y) => <option key={y} value={y}>Year {y}</option>)}
+                </select>
+              </Field>
+            </div>
+            <div className="fp-form-grid">
+              <Field label="Section Label">
+                <input placeholder="e.g. A" value={editForm.section} onChange={(e) => setEditForm({ ...editForm, section: e.target.value })} />
+              </Field>
+              <Field label="College / Institution">
+                <input value={editForm.college} onChange={(e) => setEditForm({ ...editForm, college: e.target.value })} />
+              </Field>
+            </div>
+            <div className="fp-modal-foot">
+              <button type="button" className="fp-btn fp-btn-secondary" onClick={() => setProfileModal(null)}>Cancel</button>
+              <button type="submit" className="fp-btn fp-btn-primary" disabled={actionSaving}>{actionSaving ? 'Saving...' : 'Save Details'}</button>
+            </div>
+          </form>
+        </Modal>
+      )}
+
+      {profileModal === 'reset' && audit && (
+        <Modal title={`Reset Account — ${audit.student.reg_no}`} subtitle="Reset login password and/or clear student practice progress." onClose={() => setProfileModal(null)}>
+          {actionErr && <Alert kind="error">{actionErr}</Alert>}
+          <form className="fp-form" onSubmit={handleResetProfile}>
+            <label className="fp-checkbox">
+              <input type="checkbox" checked={resetForm.reset_password} onChange={(e) => setResetForm({ ...resetForm, reset_password: e.target.checked })} />
+              <span>Reset student password (forces password change on next sign-in &amp; signs out active sessions)</span>
+            </label>
+            {resetForm.reset_password && (
+              <Field label="New Temporary Password *">
+                <input required minLength={4} value={resetForm.new_password} onChange={(e) => setResetForm({ ...resetForm, new_password: e.target.value })} />
+              </Field>
+            )}
+            <label className="fp-checkbox">
+              <input type="checkbox" checked={resetForm.reset_progress} onChange={(e) => setResetForm({ ...resetForm, reset_progress: e.target.checked })} />
+              <span>Reset practice progress (sets XP, streak, and solved count to 0)</span>
+            </label>
+            <div className="fp-modal-foot">
+              <button type="button" className="fp-btn fp-btn-secondary" onClick={() => setProfileModal(null)}>Cancel</button>
+              <button type="submit" className="fp-btn fp-btn-primary" disabled={actionSaving || (!resetForm.reset_password && !resetForm.reset_progress)}>
+                {actionSaving ? 'Resetting...' : 'Apply Reset'}
+              </button>
+            </div>
+          </form>
+        </Modal>
       )}
     </div>
   );

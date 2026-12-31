@@ -7,6 +7,7 @@ export interface User {
   college?: string | null;
   year?: number | null;
   section?: string | null;
+  avatar_url?: string | null;
   role: 'student' | 'faculty';
   must_change_password?: boolean;
   is_admin?: boolean;

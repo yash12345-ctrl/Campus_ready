@@ -1,5 +1,15 @@
 'use strict';
 const nodemailer = require('nodemailer');
+const { IS_PROD } = require('../config/env');
+
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
 
 // Initialize transporter from environment variables
 function getTransporter() {
@@ -25,6 +35,8 @@ function getTransporter() {
  */
 async function sendPasswordResetEmail(toEmail, code, displayName = 'Student') {
   const transporter = getTransporter();
+  const safeDisplayName = escapeHtml(displayName);
+  const safeCode = escapeHtml(code);
 
   const htmlContent = `
     <!DOCTYPE html>
@@ -47,7 +59,7 @@ async function sendPasswordResetEmail(toEmail, code, displayName = 'Student') {
             Password Reset Verification
           </h2>
           <p style="color: #475569; font-size: 14px; line-height: 1.6; margin: 0 0 24px;">
-            Hello <strong>${displayName}</strong>,<br>
+            Hello <strong>${safeDisplayName}</strong>,<br>
             We received a request to reset your password for your registered CampusReady account. Enter the 6-digit verification code below in the portal to continue:
           </p>
 
@@ -56,7 +68,7 @@ async function sendPasswordResetEmail(toEmail, code, displayName = 'Student') {
               Your 6-Digit Security Code
             </div>
             <div style="font-family: 'Courier New', Courier, monospace; font-size: 32px; font-weight: 800; letter-spacing: 8px; color: #1d4ed8;">
-              ${code}
+              ${safeCode}
             </div>
           </div>
 
@@ -77,9 +89,10 @@ async function sendPasswordResetEmail(toEmail, code, displayName = 'Student') {
   `;
 
   if (!transporter) {
-    console.warn(`[MAILER WARNING] SMTP credentials not found in backend/.env!`);
-    console.warn(`[MAILER] Code generated for real email ${toEmail}: ${code}`);
-    console.warn(`[MAILER] To enable live email delivery to ${toEmail}, set SMTP_USER and SMTP_PASS in backend/.env.`);
+    console.warn('[MAILER WARNING] SMTP credentials not found in backend/.env!');
+    if (!IS_PROD) {
+      console.warn(`[MAILER DEV] Password reset code generated for ${toEmail} (SMTP not configured).`);
+    }
     return {
       sent: false,
       reason: 'SMTP credentials not configured in backend/.env'

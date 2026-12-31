@@ -1,39 +1,35 @@
 import React, { useState } from 'react';
-import {
-  User as UserIcon,
-  Hash,
-  School,
-  GraduationCap,
-  Layers,
-  Lock,
-  Eye,
-  EyeOff,
-  Phone,
-  Mail,
-  ArrowRight,
-  ArrowLeft,
-  CheckCircle2,
-  AlertCircle,
-  Sparkles,
-  Code2,
-  Shield,
-  Trophy,
-  Check
-} from 'lucide-react';
+import { Eye, EyeOff, Loader2, ArrowLeft, ArrowRight, Check } from 'lucide-react';
 import { apiRequest, setToken } from '../../api/client';
 import { User } from '../../types';
+import '../Login.css';
 import './NewAccount.css';
 
 interface NewAccountProps {
   onBackToLogin: () => void;
   onLoginSuccess?: (user: User) => void;
+  embedded?: boolean;
+  stageClassName?: string;
 }
+
+type FieldKey = 'fullName' | 'regNo' | 'collegeName' | 'email' | 'password' | 'confirmPassword';
+
+const CURRENT_YEAR = new Date().getFullYear();
+
+const BrandMark: React.FC = () => (
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <path d="M8 6L2 12L8 18" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+    <path d="M16 6L22 12L16 18" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+    <path d="M14 4L10 20" stroke="#10B981" strokeWidth="2.2" strokeLinecap="round" />
+  </svg>
+);
 
 export const NewAccount: React.FC<NewAccountProps> = ({
   onBackToLogin,
-  onLoginSuccess
+  onLoginSuccess,
+  embedded = false,
+  stageClassName = ''
 }) => {
-  // Form input states
   const [fullName, setFullName] = useState('');
   const [regNo, setRegNo] = useState('');
   const [collegeName, setCollegeName] = useState('');
@@ -44,64 +40,51 @@ export const NewAccount: React.FC<NewAccountProps> = ({
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
 
-  // UI interaction states
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Partial<Record<FieldKey, string>>>({});
   const [createdUser, setCreatedUser] = useState<User | null>(null);
 
-  // Real-time validations
   const passwordsMatch = confirmPassword.length > 0 && password === confirmPassword;
   const passwordsMismatch = confirmPassword.length > 0 && password !== confirmPassword;
-  const isPasswordLengthOk = password.length >= 6;
+
+  const clearFieldError = (key: FieldKey) => {
+    if (fieldErrors[key]) {
+      setFieldErrors((prev) => ({ ...prev, [key]: undefined }));
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setErrorMessage(null);
+    setFormError(null);
 
-    if (!fullName.trim()) {
-      setErrorMessage('Please enter your full name.');
-      return;
-    }
-
-    if (!regNo.trim()) {
-      setErrorMessage('Please enter your registration number.');
-      return;
-    }
-
-    if (!collegeName.trim()) {
-      setErrorMessage('Please enter your college or institution name.');
-      return;
-    }
-
-    if (!password) {
-      setErrorMessage('Please enter a secure password.');
-      return;
-    }
-
-    if (password.length < 6) {
-      setErrorMessage('Password must contain at least 6 characters.');
-      return;
-    }
-
-    if (password !== confirmPassword) {
-      setErrorMessage('Passwords do not match. Please verify both password fields.');
-      return;
-    }
-
+    const nextErr: Partial<Record<FieldKey, string>> = {};
+    if (!fullName.trim()) nextErr.fullName = 'Enter your full name.';
+    if (!regNo.trim()) nextErr.regNo = 'Enter your registration number.';
+    if (!collegeName.trim()) nextErr.collegeName = 'Enter your college name.';
     if (!email.trim()) {
-      setErrorMessage('Please provide your personal email ID.');
+      nextErr.email = 'Enter your email address.';
+    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      nextErr.email = 'Enter a valid email address.';
+    }
+    if (!password) {
+      nextErr.password = 'Enter a password.';
+    } else if (password.length < 8 || password.length > 128) {
+      nextErr.password = 'Must be 8–128 characters.';
+    }
+    if (password && password !== confirmPassword) {
+      nextErr.confirmPassword = 'Passwords do not match.';
+    }
+
+    if (Object.keys(nextErr).length > 0) {
+      setFieldErrors(nextErr);
       return;
     }
 
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
-      setErrorMessage('Please enter a valid email address.');
-      return;
-    }
-
+    setFieldErrors({});
     setLoading(true);
-
     try {
       const payload = {
         full_name: fullName.trim(),
@@ -124,13 +107,10 @@ export const NewAccount: React.FC<NewAccountProps> = ({
         body: JSON.stringify(payload)
       });
 
-      if (res.token) {
-        setToken(res.token);
-      }
-
+      if (res.token) setToken(res.token);
       setCreatedUser(res.user);
     } catch (err: any) {
-      setErrorMessage(err.message || 'Unable to create account. Please check your information and try again.');
+      setFormError(err?.message || 'Unable to create account. Check your details and try again.');
     } finally {
       setLoading(false);
     }
@@ -144,445 +124,427 @@ export const NewAccount: React.FC<NewAccountProps> = ({
     }
   };
 
-  return (
-    <div className="na-fullscreen-root">
-      {/* ================================================================
-          LEFT PANEL: Immersive Showcase & Institutional Branding
-          ================================================================ */}
-      <aside className="na-showcase-panel">
-        <div className="na-showcase-glow na-glow-1" aria-hidden="true" />
-        <div className="na-showcase-glow na-glow-2" aria-hidden="true" />
-        <div className="na-showcase-grid-bg" aria-hidden="true" />
+  const previewReg = regNo.trim() || '21BCE1001';
+  const previewName = fullName.trim() || 'Yash Sharma';
+  const previewSection = section.trim() || 'A';
 
-        <div className="na-showcase-header">
-          <button
-            type="button"
-            className="na-showcase-brand"
-            onClick={onBackToLogin}
-            title="Return to CampusReady AI Portal"
-          >
-            <span className="na-showcase-brand-mark" aria-hidden="true">
-              <svg width="20" height="20" viewBox="0 0 28 28" fill="none">
-                <path d="M9 7L3 14L9 21" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
-                <path d="M19 7L25 14L19 21" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
-                <path d="M16 4L12 24" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
-              </svg>
-            </span>
-            <span className="na-showcase-brand-text">
-              CampusReady <span>AI</span>
-            </span>
-          </button>
-        </div>
+  const panels = (
+    <>
+      {/* Left Panel: Live Account Provisioning Preview */}
+      <aside className="lp-left" aria-label="Account provisioning preview">
+        <div className={`lp-panel-anim lp-panel-left ${stageClassName}`}>
+          <div className="lp-editor" aria-hidden="true">
+            <div className="lp-editor-head">
+              <div className="lp-editor-file lp-mono">
+                <span className="lp-dots"><i /><i /><i /></span>
+                <span>student_profile.json</span>
+              </div>
+              <span className="lp-editor-meta lp-mono">Role · Student</span>
+            </div>
 
-        <div className="na-showcase-body">
-          <div className="na-showcase-badge">
-            <Sparkles size={14} />
-            <span>Student Onboarding & Access</span>
+            <pre className="lp-code lp-mono">
+              <div className="lp-code-line">
+                <span className="lp-ln">1</span>
+                <span>{'{'}</span>
+              </div>
+              <div className="lp-code-line">
+                <span className="lp-ln">2</span>
+                <span>  <span className="lp-kw">&quot;reg_no&quot;</span>: <span className="lp-ac">&quot;{previewReg}&quot;</span>,</span>
+              </div>
+              <div className="lp-code-line">
+                <span className="lp-ln">3</span>
+                <span>  <span className="lp-kw">&quot;name&quot;</span>: <span className="lp-fn">&quot;{previewName}&quot;</span>,</span>
+              </div>
+              <div className="lp-code-line">
+                <span className="lp-ln">4</span>
+                <span>  <span className="lp-kw">&quot;batch&quot;</span>: <span className="lp-fn">&quot;Year {year} · Sec {previewSection}&quot;</span>,</span>
+              </div>
+              <div className="lp-code-line">
+                <span className="lp-ln">5</span>
+                <span>  <span className="lp-kw">&quot;runtimes&quot;</span>: [<span className="lp-fn">&quot;C&quot;</span>, <span className="lp-fn">&quot;C++20&quot;</span>, <span className="lp-fn">&quot;Java&quot;</span>, <span className="lp-fn">&quot;Py3&quot;</span>],</span>
+              </div>
+              <div className="lp-code-line">
+                <span className="lp-ln">6</span>
+                <span>  <span className="lp-kw">&quot;access&quot;</span>: [<span className="lp-fn">&quot;practice&quot;</span>, <span className="lp-fn">&quot;exams&quot;</span>, <span className="lp-fn">&quot;labs&quot;</span>]</span>
+              </div>
+              <div className="lp-code-line">
+                <span className="lp-ln">7</span>
+                <span>{'}'} <span className="lp-cm">// instant sandbox provisioning</span></span>
+              </div>
+            </pre>
+
+            <div className="lp-judge">
+              <div className="lp-status-row lp-mono">
+                <span className="lp-status-ok">
+                  <span className="lp-status-dot" />
+                  {createdUser ? 'Provisioned • Account Active' : 'Ready • Institutional Verification'}
+                </span>
+                <span className="lp-status-mem">4 Languages</span>
+              </div>
+              <div className="lp-cases lp-mono">
+                <span className="lp-case-pill"><b>PASS</b> 150+ DSA Problems</span>
+                <span className="lp-case-pill"><b>PASS</b> Proctored &amp; Remedial Suites</span>
+              </div>
+            </div>
           </div>
 
-          <h1 className="na-showcase-title">
-            Empower Your Code. <br />
-            <span className="gradient-text">Master Placements.</span>
-          </h1>
-
-          <p className="na-showcase-subtitle">
-            Join thousands of engineering students mastering data structures, algorithms, and technical assessments with automated evaluations and live faculty benchmarks.
+          <p className="lp-proof">
+            One institutional account for coding practice, proctored exams, guided labs, and semester marks.
           </p>
-
-          <div className="na-features-list">
-            <div className="na-feature-card">
-              <div className="na-feature-icon-box">
-                <Code2 size={19} />
-              </div>
-              <div>
-                <h3 className="na-feature-title">154+ Curated Challenges</h3>
-                <p className="na-feature-desc">Multi-language compiler sandboxes (C, C++, Java, Python) with instant test verdicts.</p>
-              </div>
-            </div>
-
-            <div className="na-feature-card">
-              <div className="na-feature-icon-box">
-                <Shield size={19} />
-              </div>
-              <div>
-                <h3 className="na-feature-title">AI-Powered Proctoring</h3>
-                <p className="na-feature-desc">Live webcam gaze tracking, tab-focus monitoring, and automated test evaluations.</p>
-              </div>
-            </div>
-
-            <div className="na-feature-card">
-              <div className="na-feature-icon-box">
-                <Trophy size={19} />
-              </div>
-              <div>
-                <h3 className="na-feature-title">University Leaderboards</h3>
-                <p className="na-feature-desc">Real-time batch percentiles, XP streaks, and skill radar profiles.</p>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div className="na-showcase-footer">
-          <div className="na-trust-tag">
-            <span className="na-trust-dot" />
-            <span>Academic Integrity & Placement System</span>
-          </div>
         </div>
       </aside>
 
-      {/* ================================================================
-          RIGHT PANEL: Full-Screen Form Console
-          ================================================================ */}
-      <main className="na-form-panel">
-        <header className="na-form-nav">
-          <div className="na-portal-badge">
-            <Sparkles size={14} color="#2563eb" />
-            <span>INSTITUTIONAL REGISTRATION</span>
+      {/* Right Panel: Registration Form / Success State */}
+      <main className="lp-right na-right">
+        <div className={`lp-form-wrap na-form-wrap lp-panel-anim lp-panel-right ${stageClassName}`}>
+          <div className="lp-brand lp-mobile-brand">
+            <span className="lp-logo-box"><BrandMark /></span>
+            <span className="lp-brand-name">CampusReady</span>
           </div>
 
-          <button
-            type="button"
-            className="na-back-link"
-            onClick={onBackToLogin}
-          >
-            <ArrowLeft size={15} />
-            <span>Back to Sign In</span>
-          </button>
-        </header>
-
-        <div className="na-form-container">
           {createdUser ? (
-            /* Success Card State */
-            <div className="na-success-container">
-              <div className="na-success-badge-large">
-                <CheckCircle2 size={44} />
+            <div className="na-success">
+              <div className="na-success-eyebrow lp-mono">
+                <span className="lp-status-dot" />
+                Account Provisioned
               </div>
-              <h2 className="na-success-heading">Account Created Successfully!</h2>
-              <p className="na-success-sub">
-                Welcome to <strong>CampusReady AI</strong>, <strong>{createdUser.display_name}</strong>.
-                Your student profile has been provisioned and is ready for practice.
+              <h1 className="lp-heading">Welcome, {createdUser.display_name}</h1>
+              <p className="lp-sub">
+                Your student workspace is active and linked to your institutional profile.
               </p>
 
-              <div className="na-details-card">
-                <div className="na-details-row">
-                  <span className="na-details-label">Registration Number</span>
-                  <span className="na-details-value">{createdUser.reg_no}</span>
+              <div className="lp-spec-card na-summary-card">
+                <div className="lp-spec-head lp-mono">
+                  <span className="lp-spec-path">
+                    <span className="lp-dots"><i /><i /><i /></span>
+                    <span>account / summary</span>
+                  </span>
+                  <span className="lp-spec-badge">Active</span>
                 </div>
-                {collegeName && (
-                  <div className="na-details-row">
-                    <span className="na-details-label">Institution / College</span>
-                    <span className="na-details-value">{collegeName}</span>
+                <div className="lp-spec-rows lp-mono">
+                  <div className="lp-spec-row">
+                    <span className="lp-spec-lbl">Registration No</span>
+                    <span className="lp-spec-ok">{createdUser.reg_no}</span>
                   </div>
-                )}
-                <div className="na-details-row">
-                  <span className="na-details-label">Academic Year & Section</span>
-                  <span className="na-details-value">Year {year} · Section {section || 'A'}</span>
+                  {collegeName && (
+                    <div className="lp-spec-row">
+                      <span className="lp-spec-lbl">Institution</span>
+                      <span className="lp-spec-val">{collegeName}</span>
+                    </div>
+                  )}
+                  <div className="lp-spec-row">
+                    <span className="lp-spec-lbl">Year &amp; Section</span>
+                    <span className="lp-spec-val">Year {year} · Section {section || 'A'}</span>
+                  </div>
+                  {email && (
+                    <div className="lp-spec-row">
+                      <span className="lp-spec-lbl">Email</span>
+                      <span className="lp-spec-val">{email}</span>
+                    </div>
+                  )}
+                  {phone && (
+                    <div className="lp-spec-row">
+                      <span className="lp-spec-lbl">Phone</span>
+                      <span className="lp-spec-val">{phone}</span>
+                    </div>
+                  )}
                 </div>
-                {email && (
-                  <div className="na-details-row">
-                    <span className="na-details-label">Personal Email ID</span>
-                    <span className="na-details-value">{email}</span>
-                  </div>
-                )}
-                {phone && (
-                  <div className="na-details-row">
-                    <span className="na-details-label">Phone Number</span>
-                    <span className="na-details-value">{phone}</span>
-                  </div>
-                )}
               </div>
 
-              <button
-                type="button"
-                className="na-action-btn"
-                onClick={handleEnterPortal}
-              >
+              <button type="button" className="lp-submit" onClick={handleEnterPortal}>
                 <span>Enter Student Portal</span>
-                <ArrowRight size={18} />
+                <ArrowRight size={15} />
               </button>
             </div>
           ) : (
-            /* Onboarding Form */
             <>
-              <div className="na-form-header">
-                <h1 className="na-form-title">Create New Account</h1>
-                <p className="na-form-desc">
-                  Provide your academic credentials to generate your institutional student account.
-                </p>
-              </div>
+              <h1 className="lp-heading">Create your account</h1>
+              <p className="lp-sub">
+                Enter your academic details to set up your CampusReady workspace.
+              </p>
 
-              {errorMessage && (
-                <div className="na-alert-box" role="alert">
-                  <AlertCircle size={18} className="na-alert-icon" />
-                  <span>{errorMessage}</span>
-                </div>
-              )}
+              {formError && <div className="lp-alert error" role="alert">{formError}</div>}
 
-              <form onSubmit={handleSubmit} className="na-inputs-grid" noValidate>
-                {/* Row 1: Full Name & Registration Number */}
-                <div className="na-grid-2col">
-                  <div className="na-field-group">
-                    <label className="na-field-label" htmlFor="na-fullname">
-                      <span>Full Name <span className="na-required-star">*</span></span>
-                    </label>
-                    <div className="na-control-box">
-                      <span className="na-icon-prefix">
-                        <UserIcon size={17} />
-                      </span>
-                      <input
-                        id="na-fullname"
-                        type="text"
-                        className="na-text-input"
-                        placeholder="e.g. Yash Sharma"
-                        value={fullName}
-                        onChange={(e) => setFullName(e.target.value)}
-                        autoComplete="name"
-                        required
-                      />
-                    </div>
-                  </div>
-
-                  <div className="na-field-group">
-                    <label className="na-field-label" htmlFor="na-regno">
-                      <span>Registration Number <span className="na-required-star">*</span></span>
-                    </label>
-                    <div className="na-control-box">
-                      <span className="na-icon-prefix">
-                        <Hash size={17} />
-                      </span>
-                      <input
-                        id="na-regno"
-                        type="text"
-                        className="na-text-input"
-                        placeholder="e.g. 21BCE1001"
-                        value={regNo}
-                        onChange={(e) => setRegNo(e.target.value.toUpperCase())}
-                        autoCapitalize="characters"
-                        required
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                {/* Row 2: College Name */}
-                <div className="na-field-group">
-                  <label className="na-field-label" htmlFor="na-college">
-                    <span>College Name <span className="na-required-star">*</span></span>
-                  </label>
-                  <div className="na-control-box">
-                    <span className="na-icon-prefix">
-                      <School size={17} />
-                    </span>
+              <form className="lp-form na-form" onSubmit={handleSubmit} noValidate>
+                <div className="na-row">
+                  <div className="lp-field">
+                    <label htmlFor="na-fullname" className="lp-label">Full Name</label>
                     <input
-                      id="na-college"
+                      id="na-fullname"
                       type="text"
-                      className="na-text-input"
-                      placeholder="e.g. Hindustan Institute of Technology & Science"
-                      value={collegeName}
-                      onChange={(e) => setCollegeName(e.target.value)}
-                      required
+                      autoComplete="name"
+                      placeholder="Yash Sharma"
+                      className={`lp-input ${fieldErrors.fullName ? 'is-error' : ''}`}
+                      value={fullName}
+                      onChange={(e) => {
+                        setFullName(e.target.value);
+                        clearFieldError('fullName');
+                      }}
+                      aria-invalid={Boolean(fieldErrors.fullName)}
+                    />
+                    {fieldErrors.fullName && <p className="lp-field-err" role="alert">{fieldErrors.fullName}</p>}
+                  </div>
+
+                  <div className="lp-field">
+                    <label htmlFor="na-regno" className="lp-label">Registration Number</label>
+                    <input
+                      id="na-regno"
+                      type="text"
+                      autoCapitalize="characters"
+                      placeholder="21BCE1001"
+                      className={`lp-input lp-mono ${fieldErrors.regNo ? 'is-error' : ''}`}
+                      value={regNo}
+                      onChange={(e) => {
+                        setRegNo(e.target.value.toUpperCase());
+                        clearFieldError('regNo');
+                      }}
+                      aria-invalid={Boolean(fieldErrors.regNo)}
+                    />
+                    {fieldErrors.regNo && <p className="lp-field-err" role="alert">{fieldErrors.regNo}</p>}
+                  </div>
+                </div>
+
+                <div className="lp-field">
+                  <label htmlFor="na-college" className="lp-label">College Name</label>
+                  <input
+                    id="na-college"
+                    type="text"
+                    placeholder="Hindustan Institute of Technology & Science"
+                    className={`lp-input ${fieldErrors.collegeName ? 'is-error' : ''}`}
+                    value={collegeName}
+                    onChange={(e) => {
+                      setCollegeName(e.target.value);
+                      clearFieldError('collegeName');
+                    }}
+                    aria-invalid={Boolean(fieldErrors.collegeName)}
+                  />
+                  {fieldErrors.collegeName && <p className="lp-field-err" role="alert">{fieldErrors.collegeName}</p>}
+                </div>
+
+                <div className="na-row">
+                  <div className="lp-field">
+                    <label htmlFor="na-year" className="lp-label">Academic Year</label>
+                    <select
+                      id="na-year"
+                      className="lp-input na-select"
+                      value={year}
+                      onChange={(e) => setYear(e.target.value)}
+                    >
+                      <option value="1">1st Year (Freshman)</option>
+                      <option value="2">2nd Year (Sophomore)</option>
+                      <option value="3">3rd Year (Junior)</option>
+                      <option value="4">4th Year (Senior)</option>
+                    </select>
+                  </div>
+
+                  <div className="lp-field">
+                    <div className="lp-label-row">
+                      <label htmlFor="na-section" className="lp-label">Section</label>
+                      <span className="na-hint">Optional</span>
+                    </div>
+                    <input
+                      id="na-section"
+                      type="text"
+                      placeholder="A, B, CSE-1"
+                      className="lp-input"
+                      value={section}
+                      onChange={(e) => setSection(e.target.value.toUpperCase())}
                     />
                   </div>
                 </div>
 
-                {/* Row 3: Year & Section */}
-                <div className="na-grid-2col">
-                  <div className="na-field-group">
-                    <label className="na-field-label" htmlFor="na-year">
-                      <span>Year <span className="na-required-star">*</span></span>
-                    </label>
-                    <div className="na-control-box">
-                      <span className="na-icon-prefix">
-                        <GraduationCap size={17} />
-                      </span>
-                      <select
-                        id="na-year"
-                        className="na-text-input"
-                        value={year}
-                        onChange={(e) => setYear(e.target.value)}
-                        required
-                      >
-                        <option value="1">1st Year (Freshman)</option>
-                        <option value="2">2nd Year (Sophomore)</option>
-                        <option value="3">3rd Year (Junior)</option>
-                        <option value="4">4th Year (Senior)</option>
-                      </select>
+                <div className="na-row">
+                  <div className="lp-field">
+                    <div className="lp-label-row">
+                      <label htmlFor="na-phone" className="lp-label">Phone Number</label>
+                      <span className="na-hint">Optional</span>
                     </div>
+                    <input
+                      id="na-phone"
+                      type="tel"
+                      autoComplete="tel"
+                      placeholder="+91 98765 43210"
+                      className="lp-input"
+                      value={phone}
+                      onChange={(e) => setPhone(e.target.value)}
+                    />
                   </div>
 
-                  <div className="na-field-group">
-                    <label className="na-field-label" htmlFor="na-section">
-                      <span>Section</span>
-                      <span className="na-optional-hint">e.g. A, B, CSE-1</span>
-                    </label>
-                    <div className="na-control-box">
-                      <span className="na-icon-prefix">
-                        <Layers size={17} />
-                      </span>
-                      <input
-                        id="na-section"
-                        type="text"
-                        className="na-text-input"
-                        placeholder="e.g. A"
-                        value={section}
-                        onChange={(e) => setSection(e.target.value.toUpperCase())}
-                      />
-                    </div>
+                  <div className="lp-field">
+                    <label htmlFor="na-email" className="lp-label">Personal Email ID</label>
+                    <input
+                      id="na-email"
+                      type="email"
+                      autoComplete="email"
+                      placeholder="student@college.edu"
+                      className={`lp-input ${fieldErrors.email ? 'is-error' : ''}`}
+                      value={email}
+                      onChange={(e) => {
+                        setEmail(e.target.value);
+                        clearFieldError('email');
+                      }}
+                      aria-invalid={Boolean(fieldErrors.email)}
+                    />
+                    {fieldErrors.email && <p className="lp-field-err" role="alert">{fieldErrors.email}</p>}
                   </div>
                 </div>
 
-                {/* Row 4: Phone Number & Email ID */}
-                <div className="na-grid-2col">
-                  <div className="na-field-group">
-                    <label className="na-field-label" htmlFor="na-phone">
-                      <span>Phone Number <span className="na-optional-hint">(Mobile)</span></span>
-                    </label>
-                    <div className="na-control-box">
-                      <span className="na-icon-prefix">
-                        <Phone size={17} />
-                      </span>
-                      <input
-                        id="na-phone"
-                        type="tel"
-                        className="na-text-input"
-                        placeholder="e.g. +91 98765 43210"
-                        value={phone}
-                        onChange={(e) => setPhone(e.target.value)}
-                        autoComplete="tel"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="na-field-group">
-                    <label className="na-field-label" htmlFor="na-email">
-                      <span>Person Email ID <span className="na-required-star">*</span></span>
-                    </label>
-                    <div className="na-control-box">
-                      <span className="na-icon-prefix">
-                        <Mail size={17} />
-                      </span>
-                      <input
-                        id="na-email"
-                        type="email"
-                        className="na-text-input"
-                        placeholder="e.g. student@college.edu"
-                        value={email}
-                        onChange={(e) => setEmail(e.target.value)}
-                        autoComplete="email"
-                        required
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                {/* Row 5: Password & Confirm Password */}
-                <div className="na-grid-2col">
-                  <div className="na-field-group">
-                    <label className="na-field-label" htmlFor="na-password">
-                      <span>Password <span className="na-required-star">*</span></span>
-                    </label>
-                    <div className="na-control-box">
-                      <span className="na-icon-prefix">
-                        <Lock size={17} />
-                      </span>
+                <div className="na-row">
+                  <div className="lp-field">
+                    <label htmlFor="na-password" className="lp-label">Password</label>
+                    <div className="lp-input-wrap">
                       <input
                         id="na-password"
                         type={showPassword ? 'text' : 'password'}
-                        className="na-text-input"
-                        placeholder="Min. 6 characters"
-                        value={password}
-                        onChange={(e) => setPassword(e.target.value)}
                         autoComplete="new-password"
-                        required
+                        placeholder="Min. 8 characters"
+                        className={`lp-input has-toggle ${fieldErrors.password ? 'is-error' : ''}`}
+                        value={password}
+                        onChange={(e) => {
+                          setPassword(e.target.value);
+                          clearFieldError('password');
+                        }}
+                        aria-invalid={Boolean(fieldErrors.password)}
                       />
                       <button
                         type="button"
-                        className="na-eye-toggle"
-                        onClick={() => setShowPassword(!showPassword)}
+                        className="lp-eye-btn"
+                        onClick={() => setShowPassword((v) => !v)}
                         aria-label={showPassword ? 'Hide password' : 'Show password'}
                       >
-                        {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                        {showPassword ? <EyeOff size={15} /> : <Eye size={15} />}
                       </button>
                     </div>
+                    {fieldErrors.password && <p className="lp-field-err" role="alert">{fieldErrors.password}</p>}
                   </div>
 
-                  <div className="na-field-group">
-                    <label className="na-field-label" htmlFor="na-confirm-password">
-                      <span>Confirm Password <span className="na-required-star">*</span></span>
-                    </label>
-                    <div className="na-control-box">
-                      <span className="na-icon-prefix">
-                        <Lock size={17} />
-                      </span>
+                  <div className="lp-field">
+                    <label htmlFor="na-confirm-password" className="lp-label">Confirm Password</label>
+                    <div className="lp-input-wrap">
                       <input
                         id="na-confirm-password"
                         type={showConfirmPassword ? 'text' : 'password'}
-                        className="na-text-input"
-                        placeholder="Re-enter password"
-                        value={confirmPassword}
-                        onChange={(e) => setConfirmPassword(e.target.value)}
                         autoComplete="new-password"
-                        required
+                        placeholder="Re-enter password"
+                        className={`lp-input has-toggle ${fieldErrors.confirmPassword || passwordsMismatch ? 'is-error' : ''}`}
+                        value={confirmPassword}
+                        onChange={(e) => {
+                          setConfirmPassword(e.target.value);
+                          clearFieldError('confirmPassword');
+                        }}
+                        aria-invalid={Boolean(fieldErrors.confirmPassword || passwordsMismatch)}
                       />
                       <button
                         type="button"
-                        className="na-eye-toggle"
-                        onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+                        className="lp-eye-btn"
+                        onClick={() => setShowConfirmPassword((v) => !v)}
                         aria-label={showConfirmPassword ? 'Hide password' : 'Show password'}
                       >
-                        {showConfirmPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                        {showConfirmPassword ? <EyeOff size={15} /> : <Eye size={15} />}
                       </button>
                     </div>
-                    {passwordsMatch && (
-                      <span className="na-pass-badge na-pass-ok">
-                        <Check size={13} strokeWidth={3} />
-                        <span>Passwords match</span>
-                      </span>
-                    )}
-                    {passwordsMismatch && (
-                      <span className="na-pass-badge na-pass-err">
-                        <AlertCircle size={13} />
-                        <span>Passwords do not match</span>
-                      </span>
-                    )}
+                    {fieldErrors.confirmPassword ? (
+                      <p className="lp-field-err" role="alert">{fieldErrors.confirmPassword}</p>
+                    ) : passwordsMismatch ? (
+                      <p className="lp-field-err" role="alert">Passwords do not match.</p>
+                    ) : passwordsMatch ? (
+                      <p className="na-match-ok lp-mono">
+                        <Check size={12} /> Passwords match
+                      </p>
+                    ) : null}
                   </div>
                 </div>
 
-                {/* Submit Action */}
-                <button
-                  type="submit"
-                  className="na-action-btn"
-                  disabled={loading}
-                >
+                <button type="submit" className="lp-submit" disabled={loading}>
                   {loading ? (
                     <>
-                      <div className="na-button-spinner" />
-                      <span>Creating Your Account...</span>
+                      <Loader2 size={15} className="lp-spin" />
+                      <span>Creating account…</span>
                     </>
                   ) : (
-                    <>
-                      <span>Complete Registration</span>
-                      <ArrowRight size={18} />
-                    </>
+                    <span>Create Account</span>
                   )}
                 </button>
               </form>
 
-              {/* Already have an account prompt */}
-              <p className="na-switch-account">
-                Already registered?
-                <button
-                  type="button"
-                  className="na-signin-trigger"
-                  onClick={onBackToLogin}
-                >
-                  Sign in here
-                </button>
+              <p className="lp-footer">
+                Already have an account?{' '}
+                <button type="button" onClick={onBackToLogin}>Sign in</button>
               </p>
             </>
           )}
         </div>
       </main>
+    </>
+  );
+
+  if (embedded) return panels;
+
+  return (
+    <div className="lp-page">
+      <header className="lp-topbar">
+        <div className="lp-topbar-inner">
+          <div className="lp-top-left">
+            <a
+              href="#login"
+              className="lp-top-brand"
+              onClick={(e) => {
+                e.preventDefault();
+                onBackToLogin();
+              }}
+            >
+              <span className="lp-top-emblem"><BrandMark /></span>
+              <span>CampusReady</span>
+            </a>
+            <span className="lp-top-sep" aria-hidden="true" />
+            <span className="lp-top-status lp-mono">
+              <span className="lp-status-dot" />
+              Judge Online
+            </span>
+          </div>
+
+          <div className="na-top-center lp-mono" aria-hidden="true">
+            student / registration
+          </div>
+
+          <div className="lp-top-actions">
+            <button type="button" className="lp-top-signin na-back-btn" onClick={onBackToLogin}>
+              <ArrowLeft size={13} />
+              <span>Back to Sign In</span>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <div className="lp-shell">
+        <div className="lp-bg-media" aria-hidden="true">
+          <video
+            className="lp-bg-video"
+            autoPlay
+            loop
+            muted
+            playsInline
+            preload="metadata"
+            poster="/login-bg-poster.jpg"
+          >
+            <source src="/login-bg.mp4" type="video/mp4" />
+          </video>
+          <div className="lp-bg-scrim" />
+        </div>
+        {panels}
+      </div>
+
+      <footer className="lp-global-footer" aria-label="Footer">
+        <div className="lp-gf-inner">
+          <div className="lp-gf-bottom na-gf-bottom">
+            <span>Copyright © {CURRENT_YEAR} CampusReady Inc. All rights reserved.</span>
+            <span className="lp-gf-status lp-mono">
+              <span className="lp-status-dot" />
+              All Systems Operational
+            </span>
+          </div>
+        </div>
+      </footer>
     </div>
   );
 };

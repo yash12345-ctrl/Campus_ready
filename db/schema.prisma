@@ -32,6 +32,7 @@ model User {
   college              String?
   year                 Int?
   section              String?
+  avatar_url           String?          @db.Text
   role                 Role             @default(student)
   password_hash        String
   must_change_password Boolean          @default(false)
@@ -51,6 +52,30 @@ model User {
   discussion_replies   DiscussionReply[]
   discussion_votes     DiscussionVote[]
   contributions        Contribution[]
+  courses_created      Course[]         @relation("CourseCreator")
+  class_reps           ClassRep[]       @relation("StudentClassReps")
+  announcements        Announcement[]   @relation("AnnouncementAuthor")
+  coding_profile       CodingProfile?
+  videos_created       VideoLesson[]    @relation("VideoCreator")
+  video_progress       VideoProgress[]
+  labs_created         LabSession[]     @relation("LabCreator")
+  lab_assignments      LabAssignment[]
+  makeup_requests      MakeupLabRequest[]
+  sessions             UserSession[]
+  projects_created     Project[]        @relation("ProjectCreator")
+  viva_attempts        ProjectVivaAttempt[]
+  internal_mark_sheets InternalMarkSheet[]  @relation("MarkSheetCreator")
+  internal_mark_rows   InternalMarkRow[]
+  penalties_received   StudentPenalty[]     @relation("PenaltyStudent")
+  penalties_created    StudentPenalty[]     @relation("PenaltyCreator")
+  cert_releases        CertificateRelease[]
+  remedial_tests_created RemedialTest[]     @relation("RemedialTestCreator")
+  remedial_enrollments RemedialEnrollment[]
+  remedial_attempts    RemedialAttempt[]
+  sprint_games_created SprintGame[]         @relation("SprintGameCreator")
+  sprint_submissions   SprintSubmission[]
+  duel_matches_p1      DuelMatch[]          @relation("DuelPlayer1")
+  duel_matches_p2      DuelMatch[]          @relation("DuelPlayer2")
 
   @@index([email_hash])
   @@index([phone_hash])
@@ -71,9 +96,85 @@ model Class {
 
   users           User[]
   exams           Exam[]
+  courses         Course[]
   faculty_classes FacultyClass[]
+  reps            ClassRep[]
+  announcements   Announcement[]
+  videos          VideoLesson[]
+  lab_sessions    LabSession[]
+  projects        Project[]
+  mark_sheets     InternalMarkSheet[]
+  penalties       StudentPenalty[]
+  cert_batch      CertificateBatch?
+  remedial_tests  RemedialTest[]
+  sprint_games    SprintGame[]
 
   @@map("cq_classes")
+}
+
+model ClassRep {
+  id          Int      @id @default(autoincrement())
+  class_id    Int
+  student_id  String   @db.Uuid
+  label       String   @default("Class Representative")
+  assigned_by String?  @db.Uuid
+  created_at  DateTime @default(now())
+
+  class       Class    @relation(fields: [class_id], references: [id], onDelete: Cascade)
+  student     User     @relation("StudentClassReps", fields: [student_id], references: [id], onDelete: Cascade)
+
+  @@unique([class_id, student_id])
+  @@index([class_id])
+  @@map("cq_class_reps")
+}
+
+model Announcement {
+  id         Int      @id @default(autoincrement())
+  class_id   Int?
+  title      String
+  body       String   @db.Text
+  pinned     Boolean  @default(false)
+  hidden     Boolean  @default(false)
+  created_by String   @db.Uuid
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  class      Class?   @relation(fields: [class_id], references: [id], onDelete: SetNull)
+  author     User     @relation("AnnouncementAuthor", fields: [created_by], references: [id], onDelete: Cascade)
+
+  @@index([class_id, hidden, created_at(sort: Desc)])
+  @@map("cq_announcements")
+}
+
+model CodingProfile {
+  user_id           String    @id @db.Uuid
+  leetcode_handle   String?
+  leetcode_solved   Int       @default(0)
+  leetcode_week     Int       @default(0)
+  codeforces_handle String?
+  codeforces_solved Int       @default(0)
+  codeforces_rating Int       @default(0)
+  codeforces_week   Int       @default(0)
+  codechef_handle   String?
+  codechef_solved   Int       @default(0)
+  codechef_rating   Int       @default(0)
+  codechef_week     Int       @default(0)
+  hackerrank_handle String?
+  hackerrank_solved Int       @default(0)
+  hackerrank_week   Int       @default(0)
+  github_handle     String?
+  github_repos      Int       @default(0)
+  github_stars      Int       @default(0)
+  github_followers  Int       @default(0)
+  github_bio        String?
+  linkedin_url      String?
+  profile_details   Json?
+  last_synced_at    DateTime?
+  updated_at        DateTime  @updatedAt
+
+  user              User      @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@map("cq_coding_profiles")
 }
 
 model FacultyClass {
@@ -180,6 +281,10 @@ model Question {
   topic       String   @default("custom")
   level       Int      @default(1)
   interview   Boolean  @default(false)
+  test_only   Boolean  @default(false)
+  compare_mode String  @default("exact") // 'exact' | 'lenient'
+  files       Json?    // { input_files?: [{ name, content }], output_file?: string }
+  fn_spec     Json?    // LeetCode-style function-only spec: { fn_name, return_type, params: [{ name, type }] }
   active      Boolean  @default(true)
   class_id    Int?
   created_by  String?  @db.Uuid
@@ -198,52 +303,507 @@ model Question {
 model Exam {
   id           Int           @id @default(autoincrement())
   class_id     Int?
+  course_id    Int?
   title        String
   instructions String?       @db.Text
   opens_at     DateTime
   closes_at    DateTime
   duration_min Int           @default(30)
+  published    Boolean       @default(true)
   config       Json          @default("{}")
   created_by   String        @db.Uuid
   created_at   DateTime      @default(now())
 
   class        Class?        @relation(fields: [class_id], references: [id], onDelete: SetNull)
+  course       Course?       @relation(fields: [course_id], references: [id], onDelete: SetNull)
   attempts     ExamAttempt[]
 
   @@index([class_id, opens_at(sort: Desc)])
+  @@index([course_id])
   @@map("cq_exams")
 }
 
-model ExamAttempt {
-  id               Int        @id @default(autoincrement())
-  exam_id          Int
-  user_id          String     @db.Uuid
-  status           String     @default("in_progress") // 'in_progress', 'submitted', 'paused'
-  deadline         DateTime
-  session_id       String
-  questions        Json       // Array of question IDs
-  answers          Json       @default("{}")
-  code             Json       @default("{}")
-  score            Int        @default(0)
-  max_score        Int        @default(0)
-  answered         Int        @default(0)
-  current_q        String?
-  last_beat        DateTime?
-  last_snapshot    String?    @db.Text
-  last_snapshot_at DateTime?
-  submitted_at     DateTime?
-  message          String?
-  message_at       DateTime?
-  perms            Json       @default("{}")
-  created_at       DateTime   @default(now())
+model Course {
+  id             Int            @id @default(autoincrement())
+  code           String
+  name           String
+  semester       String
+  description    String?        @db.Text
+  start_date     DateTime
+  end_date       DateTime
+  class_id       Int?
+  created_by     String         @db.Uuid
+  created_at     DateTime       @default(now())
+  updated_at     DateTime       @updatedAt
 
-  exam             Exam       @relation(fields: [exam_id], references: [id], onDelete: Cascade)
-  user             User       @relation(fields: [user_id], references: [id], onDelete: Cascade)
-  flags            ExamFlag[]
+  class          Class?         @relation(fields: [class_id], references: [id], onDelete: SetNull)
+  creator        User           @relation("CourseCreator", fields: [created_by], references: [id], onDelete: Cascade)
+  exams          Exam[]
+  games          CourseGame[]
+  remedial_plans RemedialPlan[]
+  videos         VideoLesson[]
+  syllabus_items CourseSyllabusItem[]
+  lab_sessions   LabSession[]
+  projects       Project[]
+  remedial_tests RemedialTest[]
+
+  @@index([class_id])
+  @@index([start_date, end_date])
+  @@map("cq_courses")
+}
+
+model CourseGame {
+  id          Int       @id @default(autoincrement())
+  course_id   Int
+  title       String
+  game_type   String    @default("robot_maze")
+  topic       String?
+  difficulty  Int       @default(1)
+  level_range String?
+  description String?   @db.Text
+  due_date    DateTime?
+  active      Boolean   @default(true)
+  created_by  String    @db.Uuid
+  created_at  DateTime  @default(now())
+
+  course      Course    @relation(fields: [course_id], references: [id], onDelete: Cascade)
+
+  @@index([course_id])
+  @@map("cq_course_games")
+}
+
+model RemedialPlan {
+  id                 Int       @id @default(autoincrement())
+  course_id          Int
+  title              String
+  target_topic       String?
+  description        String?   @db.Text
+  action_items       Json      @default("[]")
+  target_student_ids String[]  @default([])
+  required_count     Int       @default(5)
+  threshold_pct      Int       @default(50)
+  due_date           DateTime?
+  status             String    @default("active")
+  created_by         String    @db.Uuid
+  created_at         DateTime  @default(now())
+  updated_at         DateTime  @updatedAt
+
+  course             Course    @relation(fields: [course_id], references: [id], onDelete: Cascade)
+
+  @@index([course_id])
+  @@map("cq_remedial_plans")
+}
+
+model VideoLesson {
+  id           Int             @id @default(autoincrement())
+  title        String
+  description  String?         @db.Text
+  url          String
+  duration_sec Int             @default(0)
+  topic        String?
+  course_id    Int?
+  class_id     Int?
+  created_by   String          @db.Uuid
+  active       Boolean         @default(true)
+  created_at   DateTime        @default(now())
+
+  course       Course?         @relation(fields: [course_id], references: [id], onDelete: SetNull)
+  class        Class?          @relation(fields: [class_id], references: [id], onDelete: SetNull)
+  creator      User            @relation("VideoCreator", fields: [created_by], references: [id], onDelete: Cascade)
+  progress     VideoProgress[]
+
+  @@index([class_id, active])
+  @@index([course_id, active])
+  @@map("cq_video_lessons")
+}
+
+model VideoProgress {
+  id              Int         @id @default(autoincrement())
+  video_id        Int
+  user_id         String      @db.Uuid
+  watched_sec     Int         @default(0)
+  pct             Int         @default(0)
+  completed       Boolean     @default(false)
+  last_watched_at DateTime    @default(now())
+
+  video           VideoLesson @relation(fields: [video_id], references: [id], onDelete: Cascade)
+  user            User        @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@unique([video_id, user_id])
+  @@index([video_id])
+  @@index([user_id])
+  @@map("cq_video_progress")
+}
+
+model CourseSyllabusItem {
+  id          Int       @id @default(autoincrement())
+  course_id   Int
+  topic_id    String?
+  title       String
+  unit        String    @default("Unit 1")
+  description String?   @db.Text
+  covered     Boolean   @default(false)
+  covered_at  DateTime?
+  order_index Int       @default(0)
+  created_at  DateTime  @default(now())
+
+  course      Course    @relation(fields: [course_id], references: [id], onDelete: Cascade)
+
+  @@index([course_id, order_index])
+  @@map("cq_course_syllabus")
+}
+
+model SimilarityDismissal {
+  id           Int      @id @default(autoincrement())
+  activity_id  String
+  pair_key     String   // sorted "userIdA:userIdB"
+  dismissed_by String   @db.Uuid
+  reason       String?
+  created_at   DateTime @default(now())
+
+  @@unique([activity_id, pair_key])
+  @@index([activity_id])
+  @@map("cq_similarity_dismissals")
+}
+
+model LabSession {
+  id             Int                @id @default(autoincrement())
+  title          String
+  description    String?            @db.Text
+  kind           String             @default("lab_set") // 'lab_set' | 'guided' | 'colab'
+  course_id      Int?
+  class_id       Int?
+  scheduled_date DateTime?
+  start_time     DateTime?
+  end_time       DateTime?
+  lab_room_only  Boolean            @default(false)
+  allowed_ips    String[]           @default([])
+  max_marks      Int                @default(20)
+  config         Json               @default("{}")
+  active         Boolean            @default(true)
+  created_by     String             @db.Uuid
+  created_at     DateTime           @default(now())
+  updated_at     DateTime           @updatedAt
+
+  course         Course?            @relation(fields: [course_id], references: [id], onDelete: SetNull)
+  class          Class?             @relation(fields: [class_id], references: [id], onDelete: SetNull)
+  creator        User               @relation("LabCreator", fields: [created_by], references: [id], onDelete: Cascade)
+  assignments    LabAssignment[]
+  makeup_reqs    MakeupLabRequest[]
+
+  @@index([class_id, active])
+  @@index([course_id, active])
+  @@map("cq_lab_sessions")
+}
+
+model LabAssignment {
+  id                 Int        @id @default(autoincrement())
+  lab_id             Int
+  user_id            String     @db.Uuid
+  assigned_questions Json       @default("[]")
+  completed_steps    Int[]      @default([])
+  marks              Float?
+  auto_marks         Float?
+  viva_marks         Float?
+  remarks            String?
+  notebook_report    Json?
+  submitted_at       DateTime?
+  updated_at         DateTime   @updatedAt
+
+  lab                LabSession @relation(fields: [lab_id], references: [id], onDelete: Cascade)
+  user               User       @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@unique([lab_id, user_id])
+  @@index([lab_id])
+  @@index([user_id])
+  @@map("cq_lab_assignments")
+}
+
+model MakeupLabRequest {
+  id             Int        @id @default(autoincrement())
+  lab_id         Int
+  user_id        String     @db.Uuid
+  reason         String     @db.Text
+  requested_date DateTime?
+  status         String     @default("pending") // 'pending' | 'approved' | 'rejected'
+  review_note    String?
+  reviewed_by    String?    @db.Uuid
+  created_at     DateTime   @default(now())
+  updated_at     DateTime   @updatedAt
+
+  lab            LabSession @relation(fields: [lab_id], references: [id], onDelete: Cascade)
+  user           User       @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@index([lab_id, status])
+  @@index([user_id])
+  @@map("cq_makeup_lab_requests")
+}
+
+model ExamAttempt {
+  id                Int        @id @default(autoincrement())
+  exam_id           Int
+  user_id           String     @db.Uuid
+  status            String     @default("in_progress") // 'in_progress', 'submitted', 'paused'
+  deadline          DateTime
+  session_id        String
+  questions         Json       // Array of question IDs
+  answers           Json       @default("{}")
+  code              Json       @default("{}")
+  code_lang         Json       @default("{}")
+  score             Int        @default(0)
+  override_score    Float?
+  override_note     String?
+  max_score         Int        @default(0)
+  answered          Int        @default(0)
+  current_q         String?
+  active_seconds    Int        @default(0)
+  attention_log     Json       @default("[]")
+  part_a_locked_at  DateTime?
+  viva_score        Float?
+  viva_notes        String?    @db.Text
+  grace_status      String?    // '1' | '0.5' | '0'
+  last_beat         DateTime?
+  last_snapshot     String?    @db.Text
+  last_snapshot_at  DateTime?
+  recording_path    String?
+  recording_mime    String?
+  recording_bytes   Int        @default(0)
+  recording_chunks  Int        @default(0)
+  submitted_at      DateTime?
+  message           String?
+  message_at        DateTime?
+  perms             Json       @default("{}")
+  created_at        DateTime   @default(now())
+
+  exam              Exam       @relation(fields: [exam_id], references: [id], onDelete: Cascade)
+  user              User       @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  flags             ExamFlag[]
 
   @@index([user_id])
   @@index([exam_id, user_id])
   @@map("cq_exam_attempts")
+}
+
+model UserSession {
+  id           String    @id @default(uuid()) @db.Uuid
+  user_id      String    @db.Uuid
+  ip           String    @default("")
+  user_agent   String    @default("")
+  browser      String    @default("")
+  created_at   DateTime  @default(now())
+  last_seen_at DateTime  @default(now())
+  revoked_at   DateTime?
+  revoked_by   String?   @db.Uuid
+
+  user         User      @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@index([user_id, created_at(sort: Desc)])
+  @@index([revoked_at])
+  @@map("cq_user_sessions")
+}
+
+model LabNetworkPolicy {
+  id                Int      @id @default(autoincrement())
+  scope_key         String   @unique // 'global' or 'class:<id>'
+  restrict_to_lab   Boolean  @default(false)
+  allowed_ips       String[] @default([])
+  note              String?
+  updated_by        String?  @db.Uuid
+  updated_at        DateTime @updatedAt
+
+  @@map("cq_lab_network_policies")
+}
+
+model Project {
+  id           Int                  @id @default(autoincrement())
+  title        String
+  subject      String               @default("General")
+  template_key String?
+  description  String?              @db.Text
+  class_id     Int?
+  course_id    Int?
+  rubric       Json                 @default("[]")
+  mcq_bank     Json                 @default("[]")
+  viva_config  Json                 @default("{}")
+  max_marks    Int                  @default(50)
+  active       Boolean              @default(true)
+  created_by   String               @db.Uuid
+  created_at   DateTime             @default(now())
+  updated_at   DateTime             @updatedAt
+
+  class        Class?               @relation(fields: [class_id], references: [id], onDelete: SetNull)
+  course       Course?              @relation(fields: [course_id], references: [id], onDelete: SetNull)
+  creator      User                 @relation("ProjectCreator", fields: [created_by], references: [id], onDelete: Cascade)
+  teams        ProjectTeam[]
+  viva_attempts ProjectVivaAttempt[]
+
+  @@index([class_id, active])
+  @@index([course_id])
+  @@map("cq_projects")
+}
+
+model ProjectTeam {
+  id            Int                  @id @default(autoincrement())
+  project_id    Int
+  name          String
+  topic         String?
+  repo_url      String?
+  member_ids    String[]             @default([])
+  rubric_scores Json                 @default("{}")
+  total_marks   Float?
+  remarks       String?
+  created_at    DateTime             @default(now())
+  updated_at    DateTime             @updatedAt
+
+  project       Project              @relation(fields: [project_id], references: [id], onDelete: Cascade)
+  viva_attempts ProjectVivaAttempt[]
+
+  @@index([project_id])
+  @@map("cq_project_teams")
+}
+
+model ProjectVivaAttempt {
+  id           Int          @id @default(autoincrement())
+  project_id   Int
+  team_id      Int?
+  user_id      String       @db.Uuid
+  attempt_no   Int          @default(1)
+  is_reopened  Boolean      @default(false)
+  difficulty   String       @default("standard") // 'standard' | 'hard'
+  questions    Json         @default("[]")
+  answers      Json         @default("{}")
+  raw_score    Float        @default(0)
+  late_penalty Float        @default(0)
+  final_score  Float        @default(0)
+  max_score    Float        @default(15)
+  is_late      Boolean      @default(false)
+  status       String       @default("in_progress") // 'in_progress' | 'submitted'
+  started_at   DateTime     @default(now())
+  submitted_at DateTime?
+  updated_at   DateTime     @updatedAt
+
+  project      Project      @relation(fields: [project_id], references: [id], onDelete: Cascade)
+  team         ProjectTeam? @relation(fields: [team_id], references: [id], onDelete: SetNull)
+  user         User         @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@unique([project_id, user_id])
+  @@index([project_id, status])
+  @@index([user_id])
+  @@map("cq_project_viva_attempts")
+}
+
+model InternalMarkSheet {
+  id           Int               @id @default(autoincrement())
+  class_id     Int
+  title        String
+  subject      String            @default("General")
+  semester     String            @default("Semester 1")
+  ca1_max      Float             @default(15)
+  ca2_max      Float             @default(15)
+  lab_max      Float             @default(20)
+  ca3_max      Float             @default(20)
+  total_max    Float             @default(50)
+  published    Boolean           @default(false)
+  published_at DateTime?
+  created_by   String            @db.Uuid
+  created_at   DateTime          @default(now())
+  updated_at   DateTime          @updatedAt
+
+  class        Class             @relation(fields: [class_id], references: [id], onDelete: Cascade)
+  creator      User              @relation("MarkSheetCreator", fields: [created_by], references: [id], onDelete: Cascade)
+  rows         InternalMarkRow[]
+
+  @@index([class_id, published])
+  @@map("cq_internal_mark_sheets")
+}
+
+model InternalMarkRow {
+  id         Int               @id @default(autoincrement())
+  sheet_id   Int
+  user_id    String            @db.Uuid
+  ca1        Float?
+  ca2        Float?
+  lab_tests  Float?
+  ca3        Float?
+  total      Float?
+  remarks    String?
+  updated_at DateTime          @updatedAt
+
+  sheet      InternalMarkSheet @relation(fields: [sheet_id], references: [id], onDelete: Cascade)
+  user       User              @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@unique([sheet_id, user_id])
+  @@index([sheet_id])
+  @@index([user_id])
+  @@map("cq_internal_mark_rows")
+}
+
+model StudentPenalty {
+  id         Int      @id @default(autoincrement())
+  class_id   Int?
+  user_id    String   @db.Uuid
+  category   String   @default("Misconduct")
+  points     Float    @default(0)
+  reason     String   @db.Text
+  note       String?  @db.Text
+  active     Boolean  @default(true)
+  created_by String   @db.Uuid
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  class      Class?   @relation(fields: [class_id], references: [id], onDelete: SetNull)
+  student    User     @relation("PenaltyStudent", fields: [user_id], references: [id], onDelete: Cascade)
+  creator    User     @relation("PenaltyCreator", fields: [created_by], references: [id], onDelete: Cascade)
+
+  @@index([class_id, active])
+  @@index([user_id, active])
+  @@map("cq_student_penalties")
+}
+
+model CertificateBatch {
+  id                Int                  @id @default(autoincrement())
+  class_id          Int                  @unique
+  institution_name  String               @default("CampusReady Institute of Technology")
+  department        String               @default("Department of Computer Science & Engineering")
+  course_title      String               @default("Programming & Problem Solving")
+  semester_label    String               @default("Semester IV · 2026-27")
+  academic_year     String               @default("2026-2027")
+  certificate_title String               @default("Certificate of Semester Completion")
+  body_template     String               @db.Text
+  signatory_1_name  String               @default("Course Coordinator")
+  signatory_1_title String               @default("Faculty Coordinator")
+  signatory_2_name  String               @default("Head of Department")
+  signatory_2_title String               @default("Department Chair")
+  issue_date        String               @default("")
+  updated_by        String?              @db.Uuid
+  created_at        DateTime             @default(now())
+  updated_at        DateTime             @updatedAt
+
+  class             Class                @relation(fields: [class_id], references: [id], onDelete: Cascade)
+  releases          CertificateRelease[]
+
+  @@map("cq_certificate_batches")
+}
+
+model CertificateRelease {
+  id             Int              @id @default(autoincrement())
+  batch_id       Int
+  user_id        String           @db.Uuid
+  certificate_no String           @unique
+  status         String           @default("released") // 'released' | 'withdrawn'
+  grade_note     String?
+  released_at    DateTime         @default(now())
+  withdrawn_at   DateTime?
+  released_by    String?          @db.Uuid
+  updated_at     DateTime         @updatedAt
+
+  batch          CertificateBatch @relation(fields: [batch_id], references: [id], onDelete: Cascade)
+  user           User             @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@unique([batch_id, user_id])
+  @@index([batch_id, status])
+  @@index([user_id, status])
+  @@map("cq_certificate_releases")
 }
 
 model ExamFlag {
@@ -332,4 +892,248 @@ model Contribution {
   @@index([user_id, created_at(sort: Desc)])
   @@index([status, created_at(sort: Desc)])
   @@map("cq_contributions")
+}
+
+model RemedialTest {
+  id                     Int                  @id @default(autoincrement())
+  title                  String
+  plan_type              String               @default("lab_test_1_2") // 'unit5_team_lab' | 'lab_test_1_2' | 'ca2_from_ca1'
+  description            String?              @db.Text
+  class_id               Int?
+  course_id              Int?
+  status                 String               @default("active") // 'draft' | 'active' | 'closed'
+  opens_at               DateTime?
+  closes_at              DateTime?
+  max_attempts           Int                  @default(1) // 1 or 2
+  one_random_program     Boolean              @default(true)
+  duration_min           Int                  @default(30) // 10..30
+  show_test_counts       Boolean              @default(true)
+  languages              String[]             @default(["c", "cpp", "java", "python"])
+  topic_filter           String?
+  program_pool_ids       String[]             @default([])
+  camera_mode            String               @default("snapshots") // 'off' | 'snapshots' | 'ai_browser'
+  ai_check_phone         Boolean              @default(true)
+  ai_check_second_person Boolean              @default(true)
+  ai_check_face          Boolean              @default(true)
+  flag_limit             Int                  @default(3)
+  rubric_preset          String               @default("4_1_2") // '4_1_2' | '3_1_1'
+  rubric_items           Json                 @default("[]")
+  pass_marks             Float                @default(4)
+  penalty_per_flag       Float                @default(0.5)
+  max_penalty            Float                @default(3)
+  config                 Json                 @default("{}")
+  created_by             String               @db.Uuid
+  created_at             DateTime             @default(now())
+  updated_at             DateTime             @updatedAt
+
+  class                  Class?               @relation(fields: [class_id], references: [id], onDelete: SetNull)
+  course                 Course?              @relation(fields: [course_id], references: [id], onDelete: SetNull)
+  creator                User                 @relation("RemedialTestCreator", fields: [created_by], references: [id], onDelete: Cascade)
+  teams                  RemedialTeam[]
+  enrollments            RemedialEnrollment[]
+  attempts               RemedialAttempt[]
+
+  @@index([class_id, status])
+  @@index([course_id])
+  @@map("cq_remedial_tests")
+}
+
+model RemedialTeam {
+  id                  Int                  @id @default(autoincrement())
+  test_id             Int
+  name                String
+  disqualified        Boolean              @default(false)
+  disqualified_reason String?
+  disqualified_at     DateTime?
+  second_chance_used  Boolean              @default(false)
+  second_chance_at    DateTime?
+  second_chance_note  String?
+  created_at          DateTime             @default(now())
+  updated_at          DateTime             @updatedAt
+
+  test                RemedialTest         @relation(fields: [test_id], references: [id], onDelete: Cascade)
+  members             RemedialEnrollment[]
+
+  @@index([test_id])
+  @@map("cq_remedial_teams")
+}
+
+model RemedialEnrollment {
+  id                  Int           @id @default(autoincrement())
+  test_id             Int
+  user_id             String        @db.Uuid
+  team_id             Int?
+  selection_source    String        @default("manual") // 'manual' | 'marks'
+  source_mark_label   String?
+  assigned_program_id String?
+  extra_attempts      Int           @default(0)
+  disqualified        Boolean       @default(false)
+  disqualified_reason String?
+  second_chance_used  Boolean       @default(false)
+  rubric_scores       Json          @default("{}")
+  rubric_total        Float?
+  flag_penalty        Float         @default(0)
+  final_score         Float?
+  verdict             String        @default("pending") // 'pending' | 'pass' | 'fail' | 'disqualified'
+  remarks             String?       @db.Text
+  created_at          DateTime      @default(now())
+  updated_at          DateTime      @updatedAt
+
+  test                RemedialTest  @relation(fields: [test_id], references: [id], onDelete: Cascade)
+  user                User          @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  team                RemedialTeam? @relation(fields: [team_id], references: [id], onDelete: SetNull)
+
+  @@unique([test_id, user_id])
+  @@index([test_id])
+  @@index([user_id])
+  @@index([team_id])
+  @@map("cq_remedial_enrollments")
+}
+
+model RemedialAttempt {
+  id               Int          @id @default(autoincrement())
+  test_id          Int
+  user_id          String       @db.Uuid
+  attempt_no       Int          @default(1)
+  is_second_chance Boolean      @default(false)
+  status           String       @default("in_progress") // 'in_progress' | 'submitted' | 'auto_submitted'
+  program_id       String
+  program_title    String       @default("")
+  source_code      String?      @db.Text
+  lang             String       @default("c")
+  tests_passed     Int          @default(0)
+  tests_total      Int          @default(0)
+  flags            Json         @default("[]")
+  flags_count      Int          @default(0)
+  snapshots        Json         @default("[]")
+  auto_submitted   Boolean      @default(false)
+  submit_reason    String?
+  deadline         DateTime
+  started_at       DateTime     @default(now())
+  submitted_at     DateTime?
+  updated_at       DateTime     @updatedAt
+
+  test             RemedialTest @relation(fields: [test_id], references: [id], onDelete: Cascade)
+  user             User         @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@index([test_id, user_id])
+  @@index([user_id])
+  @@map("cq_remedial_attempts")
+}
+
+model SprintGame {
+  id             Int                @id @default(autoincrement())
+  title          String
+  mode           String             @default("code_sprint") // 'code_sprint' | 'levels_sprint' | 'anytime_task' | 'lab_record' | 'live_quiz' | 'duel'
+  description    String?            @db.Text
+  class_id       Int?
+  status         String             @default("draft") // 'draft' | 'active' | 'closed'
+  current_level  Int                @default(1) // Levels 1-3 | Quiz Q index (0-based) | Duel round
+  quiz_phase     String             @default("waiting") // 'waiting' | 'question' | 'reveal' | 'leaderboard' | 'ended'
+  opens_at       DateTime?
+  closes_at      DateTime?
+  level_minutes  Json               @default("[15,20,25]")
+  strict_typing  Boolean            @default(true)
+  refuse_phones  Boolean            @default(true)
+  idle_sec       Int                @default(45)
+  capture_photos Boolean            @default(true)
+  languages      String[]           @default(["c", "cpp", "java", "python"])
+  questions      Json               @default("[]")
+  config         Json               @default("{}")
+  created_by     String             @db.Uuid
+  created_at     DateTime           @default(now())
+  updated_at     DateTime           @updatedAt
+
+  class          Class?             @relation(fields: [class_id], references: [id], onDelete: SetNull)
+  creator        User               @relation("SprintGameCreator", fields: [created_by], references: [id], onDelete: Cascade)
+  teams          SprintTeam[]
+  submissions    SprintSubmission[]
+  duels          DuelMatch[]
+
+  @@index([class_id, mode, status])
+  @@map("cq_sprint_games")
+}
+
+model SprintTeam {
+  id                Int                @id @default(autoincrement())
+  game_id           Int
+  name              String
+  members           Json               @default("[]") // [{ user_id, reg_no, name }]
+  assigned_problems Json               @default("{}") // { "1": { id, title, ... }, "2": ..., "3": ... }
+  eliminated        Boolean            @default(false)
+  eliminated_round  Int?
+  revived           Boolean            @default(false)
+  extra_tries       Int                @default(0)
+  marks             Float?
+  remarks           String?            @db.Text
+  created_at        DateTime           @default(now())
+  updated_at        DateTime           @updatedAt
+
+  game              SprintGame         @relation(fields: [game_id], references: [id], onDelete: Cascade)
+  submissions       SprintSubmission[]
+
+  @@index([game_id])
+  @@map("cq_sprint_teams")
+}
+
+model SprintSubmission {
+  id            Int         @id @default(autoincrement())
+  game_id       Int
+  team_id       Int?
+  user_id       String      @db.Uuid
+  level_no      Int         @default(1)
+  attempt_no    Int         @default(1)
+  aim           String?     @db.Text
+  algorithm     String?     @db.Text
+  code          String?     @db.Text
+  lang          String      @default("c")
+  output        String?     @db.Text
+  tests_passed  Int         @default(0)
+  tests_total   Int         @default(0)
+  answers       Json        @default("[]") // [{ q_index, choice, correct, ms, at }]
+  score         Float       @default(0)
+  status        String      @default("in_progress") // 'in_progress' | 'submitted'
+  replay_frames Json        @default("[]") // [{ t, code, len, ev }]
+  flags         Json        @default("[]") // [{ id, type, detail, at, forgiven, note }]
+  photos        Json        @default("[]") // [{ at, data_url }]
+  submitted_at  DateTime?
+  created_at    DateTime    @default(now())
+  updated_at    DateTime    @updatedAt
+
+  game          SprintGame  @relation(fields: [game_id], references: [id], onDelete: Cascade)
+  team          SprintTeam? @relation(fields: [team_id], references: [id], onDelete: SetNull)
+  user          User        @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@index([game_id, team_id, level_no])
+  @@index([game_id, user_id])
+  @@index([user_id])
+  @@map("cq_sprint_submissions")
+}
+
+model DuelMatch {
+  id         Int        @id @default(autoincrement())
+  game_id    Int
+  round_no   Int        @default(1)
+  player1_id String     @db.Uuid
+  player2_id String     @db.Uuid
+  question   Json       @default("{}")
+  p1_score   Float      @default(0)
+  p2_score   Float      @default(0)
+  p1_time_ms Int?
+  p2_time_ms Int?
+  p1_answer  Json?
+  p2_answer  Json?
+  winner_id  String?    @db.Uuid
+  status     String     @default("active") // 'active' | 'finished'
+  created_at DateTime   @default(now())
+  updated_at DateTime   @updatedAt
+
+  game       SprintGame @relation(fields: [game_id], references: [id], onDelete: Cascade)
+  player1    User       @relation("DuelPlayer1", fields: [player1_id], references: [id], onDelete: Cascade)
+  player2    User       @relation("DuelPlayer2", fields: [player2_id], references: [id], onDelete: Cascade)
+
+  @@index([game_id, round_no])
+  @@index([player1_id])
+  @@index([player2_id])
+  @@map("cq_duel_matches")
 }

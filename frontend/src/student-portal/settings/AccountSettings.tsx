@@ -1,17 +1,20 @@
 import React, { useEffect, useState } from 'react';
 import './AccountSettings.css';
-import { apiRequest } from '../../api/client';
+import { apiRequest, setToken } from '../../api/client';
 import { User } from '../../types';
+import { CodingProfileShowcase } from '../../shared/CodingProfileShowcase';
 import {
   CheckCircle2,
   Eye,
   EyeOff,
   KeyRound,
   LogOut,
+  RefreshCw,
   Save,
   ShieldCheck,
   Sliders,
   Trash2,
+  Trophy,
   User as UserIcon
 } from 'lucide-react';
 
@@ -21,7 +24,7 @@ interface AccountSettingsProps {
   onLogout: () => void;
 }
 
-type SettingsTab = 'profile' | 'security' | 'preferences';
+type SettingsTab = 'profile' | 'coding' | 'security' | 'preferences';
 
 interface WorkspacePrefs {
   defaultLang: 'c' | 'cpp' | 'java' | 'python';
@@ -65,6 +68,21 @@ export const AccountSettings: React.FC<AccountSettingsProps> = ({
   const [savingProfile, setSavingProfile] = useState(false);
   const [profileMsg, setProfileMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
+  // Coding profiles state (paste links/usernames & auto-sync)
+  const [links, setLinks] = useState({
+    github_handle: '',
+    linkedin_url: '',
+    leetcode_handle: '',
+    codeforces_handle: '',
+    codechef_handle: '',
+    hackerrank_handle: ''
+  });
+  const [syncedProfile, setSyncedProfile] = useState<any>(null);
+  const [useGitHubAvatar, setUseGitHubAvatar] = useState(!user.avatar_url);
+  const [syncReport, setSyncReport] = useState<Array<{ platform: string; ok: boolean; message: string }>>([]);
+  const [savingCoding, setSavingCoding] = useState(false);
+  const [codingMsg, setCodingMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+
   // Password form state
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -92,6 +110,20 @@ export const AccountSettings: React.FC<AccountSettingsProps> = ({
         setYear(me.year ? String(me.year) : '');
         setSection(me.section || '');
         onUserUpdated?.(me);
+      })
+      .catch(() => {});
+    apiRequest<any>('/student/coding-profile')
+      .then((cp) => {
+        if (!mounted || !cp) return;
+        setSyncedProfile(cp);
+        setLinks({
+          github_handle: cp.github_handle ? `https://github.com/${cp.github_handle}` : '',
+          linkedin_url: cp.linkedin_url || '',
+          leetcode_handle: cp.leetcode_handle ? `https://leetcode.com/u/${cp.leetcode_handle}` : '',
+          codeforces_handle: cp.codeforces_handle ? `https://codeforces.com/profile/${cp.codeforces_handle}` : '',
+          codechef_handle: cp.codechef_handle ? `https://www.codechef.com/users/${cp.codechef_handle}` : '',
+          hackerrank_handle: cp.hackerrank_handle ? `https://www.hackerrank.com/profile/${cp.hackerrank_handle}` : ''
+        });
       })
       .catch(() => {});
     return () => {
@@ -132,6 +164,48 @@ export const AccountSettings: React.FC<AccountSettingsProps> = ({
     }
   };
 
+  const handleSaveCoding = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setCodingMsg(null);
+    setSyncReport([]);
+    setSavingCoding(true);
+    try {
+      const res = await apiRequest<{
+        profile: any;
+        syncReport: Array<{ platform: string; ok: boolean; message: string }>;
+      }>('/student/coding-profile/sync', {
+        method: 'POST',
+        body: JSON.stringify({ ...links, use_github_avatar: useGitHubAvatar })
+      });
+      if (res?.profile) {
+        setSyncedProfile(res.profile);
+        setLinks({
+          github_handle: res.profile.github_handle ? `https://github.com/${res.profile.github_handle}` : '',
+          linkedin_url: res.profile.linkedin_url || '',
+          leetcode_handle: res.profile.leetcode_handle ? `https://leetcode.com/u/${res.profile.leetcode_handle}` : '',
+          codeforces_handle: res.profile.codeforces_handle ? `https://codeforces.com/profile/${res.profile.codeforces_handle}` : '',
+          codechef_handle: res.profile.codechef_handle ? `https://www.codechef.com/users/${res.profile.codechef_handle}` : '',
+          hackerrank_handle: res.profile.hackerrank_handle ? `https://www.hackerrank.com/profile/${res.profile.hackerrank_handle}` : ''
+        });
+        if (res.profile.avatar_url && res.profile.avatar_url !== user.avatar_url) {
+          onUserUpdated?.({ ...user, avatar_url: res.profile.avatar_url });
+        }
+      }
+      setSyncReport(res?.syncReport || []);
+      const okCount = (res?.syncReport || []).filter((r) => r.ok).length;
+      setCodingMsg({
+        type: 'ok',
+        text: okCount
+          ? `Synced ${okCount} profile${okCount > 1 ? 's' : ''} and updated your dashboard.`
+          : 'Profile links saved.'
+      });
+    } catch (err: any) {
+      setCodingMsg({ type: 'err', text: err?.message || 'Unable to sync coding profiles.' });
+    } finally {
+      setSavingCoding(false);
+    }
+  };
+
   const handleChangePassword = async (e: React.FormEvent) => {
     e.preventDefault();
     setPassMsg(null);
@@ -150,13 +224,16 @@ export const AccountSettings: React.FC<AccountSettingsProps> = ({
 
     setSavingPass(true);
     try {
-      await apiRequest('/auth/change-password', {
+      const res = await apiRequest<{ ok: boolean; token?: string }>('/auth/change-password', {
         method: 'POST',
         body: JSON.stringify({
           current_password: currentPassword,
           new_password: newPassword
         })
       });
+      if (res?.token) {
+        setToken(res.token);
+      }
       setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
@@ -205,7 +282,13 @@ export const AccountSettings: React.FC<AccountSettingsProps> = ({
       {/* Header Summary Card */}
       <header className="as-header-card">
         <div className="as-profile-head">
-          <div className="as-avatar">{getInitials(displayName || user.display_name, user.reg_no)}</div>
+          <div className="as-avatar" style={user.avatar_url ? { padding: 0, overflow: 'hidden' } : undefined}>
+            {user.avatar_url ? (
+              <img src={user.avatar_url} alt={displayName || user.reg_no} style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '50%' }} />
+            ) : (
+              getInitials(displayName || user.display_name, user.reg_no)
+            )}
+          </div>
           <div className="as-head-info">
             <div className="as-head-title-row">
               <h1>{displayName || user.display_name || user.reg_no}</h1>
@@ -235,6 +318,15 @@ export const AccountSettings: React.FC<AccountSettingsProps> = ({
             <UserIcon size={15} />
             <span className="as-nav-full">Profile &amp; Academic Info</span>
             <span className="as-nav-short">Profile</span>
+          </button>
+          <button
+            type="button"
+            className={`as-nav-item ${tab === 'coding' ? 'active' : ''}`}
+            onClick={() => setTab('coding')}
+          >
+            <Trophy size={15} />
+            <span className="as-nav-full">Coding Profiles</span>
+            <span className="as-nav-short">Coding</span>
           </button>
           <button
             type="button"
@@ -364,6 +456,151 @@ export const AccountSettings: React.FC<AccountSettingsProps> = ({
                 </button>
               </div>
             </form>
+          )}
+
+          {tab === 'coding' && (
+            <div className="as-stack">
+              <form className="as-card" onSubmit={handleSaveCoding}>
+                <div className="as-card-head">
+                  <h2>Coding &amp; Developer Profiles</h2>
+                  <p>Paste your profile links or usernames and click Save &amp; Sync — your stats, ratings, and weekly progress are fetched automatically.</p>
+                </div>
+                <div className="as-card-body">
+                  <div className="as-row-2">
+                    <div className="as-field">
+                      <label htmlFor="as-gh">GitHub Profile Link or Username</label>
+                      <input
+                        id="as-gh"
+                        className="as-input"
+                        placeholder="https://github.com/username"
+                        value={links.github_handle}
+                        onChange={(e) => setLinks({ ...links, github_handle: e.target.value })}
+                      />
+                    </div>
+                    <div className="as-field">
+                      <label htmlFor="as-li">LinkedIn Profile Link</label>
+                      <input
+                        id="as-li"
+                        className="as-input"
+                        placeholder="https://www.linkedin.com/in/username"
+                        value={links.linkedin_url}
+                        onChange={(e) => setLinks({ ...links, linkedin_url: e.target.value })}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="as-row-2">
+                    <div className="as-field">
+                      <label htmlFor="as-lc">LeetCode Profile Link or Username</label>
+                      <input
+                        id="as-lc"
+                        className="as-input"
+                        placeholder="https://leetcode.com/u/username"
+                        value={links.leetcode_handle}
+                        onChange={(e) => setLinks({ ...links, leetcode_handle: e.target.value })}
+                      />
+                    </div>
+                    <div className="as-field">
+                      <label htmlFor="as-cf">Codeforces Profile Link or Handle</label>
+                      <input
+                        id="as-cf"
+                        className="as-input"
+                        placeholder="https://codeforces.com/profile/handle"
+                        value={links.codeforces_handle}
+                        onChange={(e) => setLinks({ ...links, codeforces_handle: e.target.value })}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="as-row-2">
+                    <div className="as-field">
+                      <label htmlFor="as-cc">CodeChef Profile Link or Username</label>
+                      <input
+                        id="as-cc"
+                        className="as-input"
+                        placeholder="https://www.codechef.com/users/username"
+                        value={links.codechef_handle}
+                        onChange={(e) => setLinks({ ...links, codechef_handle: e.target.value })}
+                      />
+                    </div>
+                    <div className="as-field">
+                      <label htmlFor="as-hr">HackerRank Profile Link or Username</label>
+                      <input
+                        id="as-hr"
+                        className="as-input"
+                        placeholder="https://www.hackerrank.com/profile/username"
+                        value={links.hackerrank_handle}
+                        onChange={(e) => setLinks({ ...links, hackerrank_handle: e.target.value })}
+                      />
+                    </div>
+                  </div>
+
+                  <label className="as-check-row">
+                    <input
+                      type="checkbox"
+                      checked={useGitHubAvatar}
+                      onChange={(e) => setUseGitHubAvatar(e.target.checked)}
+                    />
+                    <div>
+                      <strong>Use my GitHub photo as my CampusReady avatar</strong>
+                      <span>Imports your GitHub profile picture automatically when you sync.</span>
+                    </div>
+                  </label>
+
+                  {codingMsg && (
+                    <div className={`as-banner ${codingMsg.type}`}>
+                      {codingMsg.type === 'ok' && <CheckCircle2 size={15} />}
+                      <span>{codingMsg.text}</span>
+                    </div>
+                  )}
+
+                  {syncReport.length > 0 && (
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                      {syncReport.map((item) => (
+                        <span
+                          key={item.platform}
+                          className={`as-banner ${item.ok ? 'ok' : 'err'}`}
+                          style={{ padding: '5px 10px', fontSize: 12 }}
+                        >
+                          <strong>{item.platform}:</strong> {item.message}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+                <div className="as-card-foot">
+                  <span className="as-foot-note">No login required — we fetch public stats automatically.</span>
+                  <button type="submit" className="as-btn as-btn-primary" disabled={savingCoding}>
+                    <RefreshCw size={14} className={savingCoding ? 'spin' : undefined} />
+                    <span>{savingCoding ? 'Syncing profiles...' : 'Save & Sync Profiles'}</span>
+                  </button>
+                </div>
+              </form>
+
+              {syncedProfile && (
+                syncedProfile.github_handle ||
+                syncedProfile.linkedin_url ||
+                syncedProfile.leetcode_handle ||
+                syncedProfile.codeforces_handle ||
+                syncedProfile.codechef_handle ||
+                syncedProfile.hackerrank_handle ||
+                syncedProfile.total_solved > 0
+              ) && (
+                <div className="as-card">
+                  <div className="as-card-head">
+                    <h2>Synced Profile Overview</h2>
+                    <p>
+                      {syncedProfile.last_synced_at
+                        ? `Last synced ${new Date(syncedProfile.last_synced_at).toLocaleString()} · Visible on your faculty dashboard.`
+                        : 'Visible on your faculty dashboard.'}
+                    </p>
+                  </div>
+                  <div className="as-card-body">
+                    <CodingProfileShowcase profile={syncedProfile} />
+                  </div>
+                </div>
+              )}
+            </div>
           )}
 
           {tab === 'security' && (

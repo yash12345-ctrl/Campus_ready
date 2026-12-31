@@ -8,10 +8,14 @@ const studentService = require('./student.service');
 const authService = require('../auth/auth.service');
 const socialService = require('../social/social.service');
 const compiler = require('../compiler/compiler.service');
+const courseService = require('../faculty/course.service');
+const announcementService = require('../faculty/announcement.service');
+const codingProfileService = require('../faculty/codingProfile.service');
+const contentService = require('../faculty/content.service');
 
 function sendJsonWithEtag(req, res, payload, cacheControl = 'private, no-cache') {
   const body = JSON.stringify(payload);
-  const etag = `W/"${crypto.createHash('sha1').update(body).digest('base64url')}"`;
+  const etag = `W/"${crypto.createHash('sha256').update(body).digest('base64url').slice(0, 27)}"`;
 
   res.set({
     'Cache-Control': cacheControl,
@@ -61,10 +65,16 @@ async function getBank(req, res) {
 async function getStudentBootstrap(req, res) {
   try {
     const now = new Date();
-    const examFilter =
+    const classScope =
       req.user.cls === null || req.user.cls === undefined
         ? { class_id: null }
         : { OR: [{ class_id: null }, { class_id: req.user.cls }] };
+    const examFilter = {
+      AND: [
+        classScope,
+        { OR: [{ course_id: null }, { course: { end_date: { gte: now } } }] }
+      ]
+    };
 
     const [user, progressRow, tracks, topics, items, boardRows, exams, examAttempts] =
       await Promise.all([
@@ -224,7 +234,8 @@ async function getProgress(req, res) {
     });
     res.json(p || { xp: 0, completed: [], attempts: 0, streak: 0, best_streak: 0 });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    console.error('getProgress error:', err);
+    res.status(500).json({ error: 'Failed to load progress' });
   }
 }
 
@@ -310,7 +321,7 @@ async function getProgressAnalytics(req, res) {
     });
   } catch (err) {
     console.error('getProgressAnalytics error:', err);
-    res.status(500).json({ error: err.message || 'Failed to load progress analytics' });
+    res.status(500).json({ error: 'Failed to load progress analytics' });
   }
 }
 
@@ -403,7 +414,7 @@ async function getSubmissions(req, res) {
     });
   } catch (err) {
     console.error('getSubmissions error:', err);
-    res.status(500).json({ error: err.message || 'Failed to load submissions' });
+    res.status(500).json({ error: 'Failed to load submissions' });
   }
 }
 
@@ -431,7 +442,8 @@ async function submitQuiz(req, res) {
       progress: touchRes.progress
     });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    console.error('getProgress error:', err);
+    res.status(500).json({ error: 'Failed to load progress' });
   }
 }
 
@@ -451,13 +463,130 @@ async function getSolution(req, res) {
     }
     res.json({ solution: it.solution, lang: it.solutionLang || 'c' });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    console.error('getProgress error:', err);
+    res.status(500).json({ error: 'Failed to load progress' });
+  }
+}
+
+async function getStudentCourses(req, res) {
+  try {
+    const courses = await courseService.listStudentCourses(req.user.id, req.user.cls);
+    res.json({ courses });
+  } catch (err) {
+    console.error('getStudentCourses error:', err);
+    res.status(500).json({ error: 'Failed to load courses' });
+  }
+}
+
+async function getStudentCourseDetail(req, res) {
+  try {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: 'Invalid course id' });
+    const course = await courseService.getStudentCourseDetail(id, req.user.id, req.user.cls);
+    res.json(course);
+  } catch (err) {
+    if (err?.status >= 400 && err.status < 500) return res.status(err.status).json({ error: err.message });
+    console.error('getStudentCourseDetail error:', err);
+    res.status(500).json({ error: 'Failed to load course' });
+  }
+}
+
+async function toggleRemedialStep(req, res) {
+  try {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: 'Invalid remedial plan id' });
+    const { index, done } = req.body || {};
+    const result = await courseService.toggleStudentRemedialStep(id, req.user.id, req.user.cls, index, done);
+    res.json(result);
+  } catch (err) {
+    if (err?.status >= 400 && err.status < 500) return res.status(err.status).json({ error: err.message });
+    console.error('toggleRemedialStep error:', err);
+    res.status(500).json({ error: 'Failed to update remedial step' });
+  }
+}
+
+async function getStudentAnnouncements(req, res) {
+  try {
+    const announcements = await announcementService.listStudentAnnouncements(req.user.cls);
+    res.json({ announcements });
+  } catch (err) {
+    console.error('getStudentAnnouncements error:', err);
+    res.status(500).json({ error: 'Failed to load announcements' });
+  }
+}
+
+async function getMyCodingProfile(req, res) {
+  try {
+    res.json(await codingProfileService.getStudentCodingProfile(req.user.id));
+  } catch (err) {
+    console.error('getMyCodingProfile error:', err);
+    res.status(500).json({ error: 'Failed to load coding profile' });
+  }
+}
+
+async function updateMyCodingProfile(req, res) {
+  try {
+    res.json(await codingProfileService.upsertCodingProfile(req.user.id, req.body || {}, { self: true }));
+  } catch (err) {
+    if (err?.status >= 400 && err.status < 500) return res.status(err.status).json({ error: err.message });
+    console.error('updateMyCodingProfile error:', err);
+    res.status(500).json({ error: 'Failed to save coding profile' });
+  }
+}
+
+async function syncMyCodingProfile(req, res) {
+  try {
+    res.json(await codingProfileService.syncCodingProfile(req.user.id, req.body || {}, { self: true }));
+  } catch (err) {
+    if (err?.status >= 400 && err.status < 500) return res.status(err.status).json({ error: err.message });
+    console.error('syncMyCodingProfile error:', err);
+    res.status(500).json({ error: 'Failed to sync coding profile' });
+  }
+}
+
+async function getStudentVideos(req, res) {
+  try {
+    const videos = await contentService.listStudentVideos(req.user, req.query.course_id || null);
+    res.json({ videos });
+  } catch (err) {
+    console.error('getStudentVideos error:', err);
+    res.status(500).json({ error: 'Failed to load videos' });
+  }
+}
+
+async function updateStudentVideoProgress(req, res) {
+  try {
+    res.json(await contentService.recordStudentVideoProgress(req.user, req.params.id, req.body || {}));
+  } catch (err) {
+    if (err?.status >= 400 && err.status < 500) return res.status(err.status).json({ error: err.message });
+    console.error('updateStudentVideoProgress error:', err);
+    res.status(500).json({ error: 'Failed to update video progress' });
+  }
+}
+
+async function getStudentCourseSyllabus(req, res) {
+  try {
+    res.json(await contentService.getStudentCourseSyllabus(req.user, req.params.id));
+  } catch (err) {
+    if (err?.status >= 400 && err.status < 500) return res.status(err.status).json({ error: err.message });
+    console.error('getStudentCourseSyllabus error:', err);
+    res.status(500).json({ error: 'Failed to load course syllabus' });
   }
 }
 
 module.exports = {
   getBank,
   getStudentBootstrap,
+  getStudentCourses,
+  getStudentCourseDetail,
+  getStudentAnnouncements,
+  getMyCodingProfile,
+  updateMyCodingProfile,
+  syncMyCodingProfile,
+  getStudentVideos,
+  updateStudentVideoProgress,
+  getStudentCourseSyllabus,
+  toggleRemedialStep,
   getQuestionDetail,
   getQuestionsBatch,
   getProgress,

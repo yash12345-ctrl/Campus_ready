@@ -10,6 +10,18 @@
   justify-content: space-between;
 }
 
+.monitor-header .btn-ghost {
+  background: rgba(255, 255, 255, 0.1);
+  color: #f8fafc;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+}
+
+.monitor-header .btn-ghost:hover {
+  background: rgba(255, 255, 255, 0.18);
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.3);
+}
+
 .monitor-wall-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));

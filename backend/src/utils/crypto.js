@@ -4,7 +4,7 @@ const os = require('os');
 const path = require('path');
 const { Worker } = require('worker_threads');
 const bcrypt = require('bcryptjs');
-const { DATA_ENCRYPTION_KEY, SESSION_SECRET } = require('../config/env');
+const { DATA_ENCRYPTION_KEY, SESSION_SECRET, IS_PROD } = require('../config/env');
 
 const ENC_PREFIX = 'enc:v1:';
 const SCRYPT_PREFIX = 'scrypt:v1:';
@@ -67,8 +67,11 @@ function deriveKey(purpose) {
     const master = Buffer.from(raw, 'hex');
     return crypto.createHmac('sha256', master).update(purpose).digest();
   }
+  if (IS_PROD) {
+    throw new Error('FATAL: Valid 64-hex DATA_ENCRYPTION_KEY is required in production.');
+  }
   const fallbackSecret = raw || SESSION_SECRET || 'dev-fallback-key';
-  return crypto.createHash('sha256').update(`${purpose}:${fallbackSecret}`).digest();
+  return crypto.createHmac('sha256', fallbackSecret).update(purpose).digest();
 }
 
 const AES_KEY = deriveKey('campusready:aes-256-gcm:v1');

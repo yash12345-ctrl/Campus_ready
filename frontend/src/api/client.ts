@@ -24,43 +24,25 @@ export class ApiError extends Error {
 
 export function getToken(): string | null {
   try {
-    const persistent = localStorage.getItem(TOKEN_STORAGE_KEY);
-    if (persistent) return persistent;
-
-    // Seamless one-time migration from legacy sessionStorage
-    const legacy = sessionStorage.getItem(TOKEN_STORAGE_KEY);
-    if (legacy) {
-      localStorage.setItem(TOKEN_STORAGE_KEY, legacy);
-      sessionStorage.removeItem(TOKEN_STORAGE_KEY);
-      return legacy;
-    }
+    return sessionStorage.getItem(TOKEN_STORAGE_KEY);
   } catch {
-    // Fallback if storage is restricted
-    try {
-      return sessionStorage.getItem(TOKEN_STORAGE_KEY);
-    } catch {
-      return null;
-    }
+    return null;
   }
-  return null;
 }
 
 export function setToken(token: string) {
   try {
-    localStorage.setItem(TOKEN_STORAGE_KEY, token);
-    sessionStorage.removeItem(TOKEN_STORAGE_KEY);
+    sessionStorage.setItem(TOKEN_STORAGE_KEY, token);
+    // Clean up legacy shared localStorage token so separate tabs stay isolated
+    localStorage.removeItem(TOKEN_STORAGE_KEY);
   } catch {
-    try {
-      sessionStorage.setItem(TOKEN_STORAGE_KEY, token);
-    } catch {
-      // Ignore storage quota / privacy mode errors
-    }
+    // Ignore storage quota / privacy mode errors
   }
 }
 
 export function getCachedUser(): User | null {
   try {
-    const raw = localStorage.getItem(USER_STORAGE_KEY);
+    const raw = sessionStorage.getItem(USER_STORAGE_KEY);
     return raw ? (JSON.parse(raw) as User) : null;
   } catch {
     return null;
@@ -70,10 +52,11 @@ export function getCachedUser(): User | null {
 export function setCachedUser(user: User | null) {
   try {
     if (user) {
-      localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(user));
+      sessionStorage.setItem(USER_STORAGE_KEY, JSON.stringify(user));
     } else {
-      localStorage.removeItem(USER_STORAGE_KEY);
+      sessionStorage.removeItem(USER_STORAGE_KEY);
     }
+    localStorage.removeItem(USER_STORAGE_KEY);
   } catch {
     // Ignore storage errors
   }
@@ -81,34 +64,21 @@ export function setCachedUser(user: User | null) {
 
 export function clearToken() {
   try {
-    localStorage.removeItem(TOKEN_STORAGE_KEY);
-    localStorage.removeItem(USER_STORAGE_KEY);
-    // Clear any cached dashboard payloads scoped to the previous user
-    for (let i = localStorage.length - 1; i >= 0; i--) {
-      const k = localStorage.key(i);
-      if (k && k.startsWith('cq_cache:')) {
-        localStorage.removeItem(k);
-      }
-    }
+    const currentUser = getCachedUser();
+    const uid = currentUser?.id || currentUser?.reg_no || null;
+
     sessionStorage.removeItem(TOKEN_STORAGE_KEY);
     sessionStorage.removeItem(USER_STORAGE_KEY);
-    if (typeof indexedDB !== 'undefined') {
-      try {
-        const req = indexedDB.open('campusready_l2_v1', 1);
-        req.onsuccess = () => {
-          const db = req.result;
-          try {
-            if (db.objectStoreNames.contains('entries')) {
-              db.transaction('entries', 'readwrite').objectStore('entries').clear();
-            }
-          } catch {
-            // Ignore
-          } finally {
-            db.close();
-          }
-        };
-      } catch {
-        // Ignore IDB clear errors
+    localStorage.removeItem(TOKEN_STORAGE_KEY);
+    localStorage.removeItem(USER_STORAGE_KEY);
+
+    // Clear only this user's cached dashboard entries so other open tabs keep their caches intact
+    if (uid) {
+      for (let i = localStorage.length - 1; i >= 0; i--) {
+        const k = localStorage.key(i);
+        if (k && k.startsWith('cq_cache:') && k.includes(`:${uid}`)) {
+          localStorage.removeItem(k);
+        }
       }
     }
   } catch {

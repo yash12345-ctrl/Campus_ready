@@ -3,7 +3,10 @@ const prisma = require('../../db/prisma');
 const studentService = require('../student/student.service');
 const socialService = require('../social/social.service');
 const { cached, bust, bustPrefix } = require('../../db/cache');
-const { decryptField } = require('../../utils/crypto');
+const { decryptField, hashEmail, hashPassword } = require('../../utils/crypto');
+const { revokeUserTokens, invalidateUserAuthCache } = require('../../middlewares/auth.middleware');
+const { auditLog } = require('../../utils/auditLogger');
+const { levelFromXp } = require('./codingProfile.service');
 
 const FACULTY_OVERVIEW_TTL_MS = 20000;
 
@@ -24,16 +27,25 @@ const SECURITY_EVENT_TYPES = new Set([
 ]);
 
 async function getOverview(cls) {
-  const scopeKey = cls === null || cls === undefined ? 'none' : String(cls);
+  const isSet = Array.isArray(cls);
+  const sortedSet = isSet
+    ? Array.from(new Set(cls.map(Number).filter((n) => Number.isInteger(n) && n > 0))).sort((a, b) => a - b)
+    : null;
+  const scopeKey = isSet
+    ? `set:${sortedSet.join(',')}`
+    : cls === null || cls === undefined
+      ? 'none'
+      : String(cls);
   const cacheKey = `faculty:overview:${scopeKey}`;
 
   return cached(cacheKey, FACULTY_OVERVIEW_TTL_MS, async () => {
-    const classScope = cls === 'all' ? null : cls;
-    const rows = await socialService.getClassBoard(cls);
+    const classScope = isSet ? sortedSet : cls === 'all' ? 'all' : cls;
+    const rows = await socialService.getClassBoard(isSet ? sortedSet : cls);
     const studentIds = rows.map((r) => r.user_id);
 
-    const userWhere =
-      cls === 'all'
+    const userWhere = isSet
+      ? { role: 'student', active: true, class_id: { in: sortedSet } }
+      : cls === 'all'
         ? { role: 'student', active: true }
         : cls === null || cls === undefined
           ? { role: 'student', active: true, class_id: null }
@@ -66,9 +78,11 @@ async function getOverview(cls) {
           college: true,
           year: true,
           section: true,
+          avatar_url: true,
           created_at: true,
           last_login_at: true,
-          class: { select: { code: true, name: true } }
+          class: { select: { code: true, name: true } },
+          class_reps: { select: { class_id: true, label: true } }
         }
       }),
       studentIds.length
@@ -171,6 +185,7 @@ async function getOverview(cls) {
           id: r.user_id,
           reg_no: r.reg_no,
           name: r.display_name,
+          avatar_url: prof?.avatar_url || null,
           email: prof?.email || '',
           college: prof?.college || '',
           year: prof?.year || null,
@@ -178,7 +193,10 @@ async function getOverview(cls) {
           class_id: r.class_id,
           class_code: prof?.class?.code || '',
           class_name: prof?.class?.name || '',
+          is_rep: Boolean(prof?.class_reps?.some((cr) => cr.class_id === r.class_id)),
+          rep_label: prof?.class_reps?.find((cr) => cr.class_id === r.class_id)?.label || null,
           xp: r.xp,
+          ...levelFromXp(r.xp),
           solved: r.solved,
           attempts: r.attempts,
           streak: r.streak,
@@ -217,14 +235,17 @@ async function getOverview(cls) {
 }
 
 async function getStudentFullAudit(userId) {
-  const [user, attempts, events, examAttempts, topics, allItems] = await Promise.all([
-    prisma.user.findUnique({
-      where: { id: userId },
-      include: {
-        class: { select: { id: true, code: true, name: true, dept: true, year: true, sec: true } },
-        progress: true
-      }
-    }),
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    include: {
+      class: { select: { id: true, code: true, name: true, dept: true, year: true, sec: true } },
+      progress: true,
+      class_reps: { select: { class_id: true, label: true } }
+    }
+  });
+  if (!user || user.role !== 'student') return null;
+
+  const [attempts, events, examAttempts, topics, allItems] = await Promise.all([
     prisma.attempt.findMany({
       where: { user_id: userId },
       orderBy: { created_at: 'desc' },
@@ -244,10 +265,8 @@ async function getStudentFullAudit(userId) {
       orderBy: { created_at: 'desc' }
     }),
     studentService.getAllTopics(),
-    studentService.itemsForClass(null)
+    studentService.itemsForClass(user.class_id ?? null)
   ]);
-
-  if (!user) return null;
 
   const itemMap = new Map(allItems.map((it) => [String(it.id), it]));
   const completedSet = new Set((user.progress?.completed || []).filter((c) => !c.startsWith('daily-')));
@@ -378,13 +397,17 @@ async function getStudentFullAudit(userId) {
       id: user.id,
       reg_no: user.reg_no,
       name: decryptField(user.display_name) || user.reg_no,
+      avatar_url: user.avatar_url || null,
       email: user.email ? decryptField(user.email) : '',
       phone: user.phone ? decryptField(user.phone) : '',
       college: user.college || '',
       year: user.year,
       section: user.section || '',
+      class_id: user.class_id,
       class_code: user.class?.code || '',
       class_name: user.class?.name || '',
+      is_rep: Boolean(user.class_reps?.some((cr) => cr.class_id === user.class_id)),
+      rep_label: user.class_reps?.find((cr) => cr.class_id === user.class_id)?.label || null,
       created_at: user.created_at,
       last_login_at: user.last_login_at,
       last_seen: user.progress?.last_seen || null,
@@ -392,6 +415,7 @@ async function getStudentFullAudit(userId) {
     },
     stats: {
       xp: user.progress?.xp ?? 0,
+      ...levelFromXp(user.progress?.xp ?? 0),
       solved: completedSet.size,
       total_questions: allItems.length,
       attempts: user.progress?.attempts ?? formattedAttempts.length,
@@ -439,6 +463,10 @@ async function createQuestion(userId, data) {
     topic: String(data.topic || 'custom').slice(0, 40),
     level: Math.min(3, Math.max(1, Number(data.level) || 1)),
     interview: !!data.interview,
+    test_only: !!data.test_only,
+    compare_mode: data.compare_mode === 'lenient' ? 'lenient' : 'exact',
+    files: data.files && typeof data.files === 'object' ? data.files : null,
+    fn_spec: data.fn_spec && typeof data.fn_spec === 'object' ? data.fn_spec : null,
     active: true,
     class_id: data.class_id ? Number(data.class_id) : null,
     created_by: userId
@@ -530,9 +558,160 @@ async function deleteTopic(topicId) {
   return { ok: true };
 }
 
+async function updateStudentDetails(studentId, data, facInfo) {
+  const existing = await prisma.user.findUnique({
+    where: { id: studentId },
+    select: { id: true, role: true, class_id: true }
+  });
+  if (!existing || existing.role !== 'student') {
+    throw Object.assign(new Error('Student not found'), { status: 404 });
+  }
+  const hasAccess = (cid) => facInfo.admin || (cid != null && facInfo.classes?.includes(Number(cid)));
+  if (!hasAccess(existing.class_id)) {
+    throw Object.assign(new Error('You do not have access to this student.'), { status: 403 });
+  }
+
+  const patch = {};
+  if (data.display_name !== undefined || data.name !== undefined) {
+    const nm = String(data.display_name ?? data.name ?? '').trim();
+    if (nm.length < 2 || nm.length > 80) throw Object.assign(new Error('Name must be 2–80 characters.'), { status: 400 });
+    patch.display_name = nm;
+  }
+  if (data.email !== undefined) {
+    const email = data.email ? String(data.email).trim().toLowerCase() : null;
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw Object.assign(new Error('Invalid email address.'), { status: 400 });
+    if (email) {
+      const conflict = await prisma.user.findFirst({ where: { email_hash: hashEmail(email), NOT: { id: studentId } }, select: { id: true } });
+      if (conflict) throw Object.assign(new Error('Another account already uses this email.'), { status: 409 });
+    }
+    patch.email = email;
+  }
+  if (data.phone !== undefined) patch.phone = data.phone ? String(data.phone).trim().slice(0, 30) : null;
+  if (data.college !== undefined) patch.college = data.college ? String(data.college).trim().slice(0, 140) : null;
+  if (data.section !== undefined) patch.section = data.section ? String(data.section).trim().toUpperCase().slice(0, 20) : null;
+  if (data.year !== undefined) {
+    if (data.year === null || data.year === '') patch.year = null;
+    else {
+      const yr = Number(data.year);
+      if (!Number.isInteger(yr) || yr < 1 || yr > 6) throw Object.assign(new Error('Year must be 1–6.'), { status: 400 });
+      patch.year = yr;
+    }
+  }
+  if (data.class_id !== undefined) {
+    if (data.class_id === null || data.class_id === '') {
+      if (!facInfo.admin) throw Object.assign(new Error('Only admin can unassign a student from all sections.'), { status: 403 });
+      patch.class_id = null;
+    } else {
+      const cid = Number(data.class_id);
+      if (!Number.isInteger(cid) || cid <= 0) throw Object.assign(new Error('Invalid section.'), { status: 400 });
+      if (!hasAccess(cid)) throw Object.assign(new Error('You do not have access to the target section.'), { status: 403 });
+      patch.class_id = cid;
+    }
+  }
+
+  await prisma.user.update({ where: { id: studentId }, data: patch });
+  if (patch.class_id !== undefined && patch.class_id !== existing.class_id && existing.class_id != null) {
+    await prisma.classRep.deleteMany({ where: { class_id: existing.class_id, student_id: studentId } });
+  }
+  invalidateUserAuthCache(studentId);
+  bust('board');
+  bustPrefix('faculty:overview:');
+  return getStudentFullAudit(studentId);
+}
+
+async function resetStudentAccount(studentId, data, facInfo) {
+  const existing = await prisma.user.findUnique({
+    where: { id: studentId },
+    select: { id: true, reg_no: true, role: true, class_id: true }
+  });
+  if (!existing || existing.role !== 'student') {
+    throw Object.assign(new Error('Student not found'), { status: 404 });
+  }
+  if (!facInfo.admin && !(existing.class_id != null && facInfo.classes?.includes(Number(existing.class_id)))) {
+    throw Object.assign(new Error('You do not have access to this student.'), { status: 403 });
+  }
+
+  const actions = [];
+  if (data.reset_password !== false && (data.new_password || data.reset_password)) {
+    const pw = String(data.new_password || existing.reg_no).trim();
+    if (pw.length < 4 || pw.length > 128) throw Object.assign(new Error('New password must be 4–128 characters.'), { status: 400 });
+    await prisma.user.update({
+      where: { id: studentId },
+      data: { password_hash: await hashPassword(pw), must_change_password: true }
+    });
+    revokeUserTokens(studentId, Date.now());
+    actions.push('password');
+  }
+
+  if (data.reset_progress) {
+    await prisma.progress.upsert({
+      where: { user_id: studentId },
+      update: { xp: 0, completed: [], attempts: 0, streak: 0, best_streak: 0, last_active_date: null },
+      create: { user_id: studentId, xp: 0, completed: [], attempts: 0, streak: 0, best_streak: 0 }
+    });
+    actions.push('progress');
+  }
+
+  if (!actions.length) throw Object.assign(new Error('Specify reset_password and/or reset_progress.'), { status: 400 });
+  bust('board');
+  bustPrefix('faculty:overview:');
+  auditLog('faculty_student_reset', { targetUserId: studentId, actions }, 'info');
+  return { ok: true, reset: actions };
+}
+
+async function removeStudent(studentId, facInfo) {
+  const existing = await prisma.user.findFirst({
+    where: { id: studentId, role: 'student' },
+    select: { id: true, class_id: true }
+  });
+  if (!existing) throw Object.assign(new Error('Student not found'), { status: 404 });
+  if (!facInfo.admin && !(existing.class_id != null && facInfo.classes?.includes(Number(existing.class_id)))) {
+    throw Object.assign(new Error('You do not have access to remove this student.'), { status: 403 });
+  }
+  await prisma.user.delete({ where: { id: studentId } });
+  revokeUserTokens(studentId, Date.now());
+  bust('board');
+  bustPrefix('faculty:overview:');
+  auditLog('faculty_student_deleted', { targetUserId: studentId }, 'warn');
+  return { ok: true };
+}
+
+async function updateStudentPhoto(studentId, avatarUrl, facInfo) {
+  const existing = await prisma.user.findUnique({
+    where: { id: studentId },
+    select: { id: true, role: true, class_id: true }
+  });
+  if (!existing || existing.role !== 'student') {
+    throw Object.assign(new Error('Student not found'), { status: 404 });
+  }
+  if (!facInfo.admin && !(existing.class_id != null && facInfo.classes?.includes(Number(existing.class_id)))) {
+    throw Object.assign(new Error('You do not have access to this student.'), { status: 403 });
+  }
+
+  let cleanUrl = null;
+  if (avatarUrl !== null && avatarUrl !== undefined && avatarUrl !== '') {
+    if (
+      typeof avatarUrl !== 'string' ||
+      !/^data:image\/(jpeg|jpg|png|webp);base64,/i.test(avatarUrl) ||
+      avatarUrl.length > 130000
+    ) {
+      throw Object.assign(new Error('Photo must be a valid JPEG, PNG, or WebP image under 100 KB.'), { status: 400 });
+    }
+    cleanUrl = avatarUrl;
+  }
+
+  await prisma.user.update({ where: { id: studentId }, data: { avatar_url: cleanUrl } });
+  bustPrefix('faculty:overview:');
+  return { ok: true, avatar_url: cleanUrl };
+}
+
 module.exports = {
   getOverview,
   getStudentFullAudit,
+  updateStudentDetails,
+  updateStudentPhoto,
+  resetStudentAccount,
+  removeStudent,
   getFacultyQuestions,
   createQuestion,
   deleteQuestion,

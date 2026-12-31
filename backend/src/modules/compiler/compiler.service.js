@@ -4,7 +4,18 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { spawn } = require('child_process');
-const { JUDGE0_URL, PISTON_URL, COMPILERS } = require('../../config/env');
+const { JUDGE0_URL, PISTON_URL, COMPILERS, ALLOW_LOCAL_COMPILER } = require('../../config/env');
+
+const SAFE_PATH = process.env.SAFE_EXEC_PATH || '/usr/local/bin:/usr/bin:/bin';
+function buildSafeExecEnv(dir, extra = {}) {
+  return {
+    PATH: SAFE_PATH,
+    HOME: dir,
+    TMPDIR: dir,
+    LANG: 'C.UTF-8',
+    ...extra
+  };
+}
 
 const TIMEOUT_MS = 25000;
 const LANGS = {
@@ -105,7 +116,11 @@ const MAX_LOCAL_OUTPUT = 256 * 1024;
 
 function runCmd(cmd, args, { cwd, stdin = '', timeoutMs = 5000 } = {}) {
   return new Promise((resolve, reject) => {
-    const child = spawn(cmd, args, { cwd, stdio: ['pipe', 'pipe', 'pipe'] });
+    const child = spawn(cmd, args, {
+      cwd,
+      env: buildSafeExecEnv(cwd),
+      stdio: ['pipe', 'pipe', 'pipe']
+    });
     let stdout = '';
     let stderr = '';
     let timedOut = false;
@@ -141,12 +156,32 @@ function runCmd(cmd, args, { cwd, stdin = '', timeoutMs = 5000 } = {}) {
   });
 }
 
-async function local(source, stdin, { wall = 5, lang = 'c' } = {}) {
+const RESERVED_EXEC_FILES = new Set(['main.c', 'main.cpp', 'Main.java', 'main.py', 'main', 'Main.class']);
+
+function safeFileName(raw) {
+  const base = path.basename(String(raw || '').trim());
+  if (!base || base === '.' || base === '..' || !/^[A-Za-z0-9._-]{1,64}$/.test(base) || RESERVED_EXEC_FILES.has(base)) {
+    return null;
+  }
+  return base;
+}
+
+async function local(source, stdin, { wall = 5, lang = 'c', files = null } = {}) {
   const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'cq-local-'));
   try {
     const L = LANGS[lang];
     const srcPath = path.join(dir, L.file);
     await fs.promises.writeFile(srcPath, source, 'utf8');
+
+    // Stage any input files required by file-handling questions
+    if (files && Array.isArray(files.input_files)) {
+      for (const f of files.input_files.slice(0, 10)) {
+        const fname = safeFileName(f?.name);
+        if (fname) {
+          await fs.promises.writeFile(path.join(dir, fname), String(f.content ?? '').slice(0, 65536), 'utf8');
+        }
+      }
+    }
 
     const runMs = (lang === 'java' ? wall + 5 : wall) * 1000;
     let cmd;
@@ -197,6 +232,17 @@ async function local(source, stdin, { wall = 5, lang = 'c' } = {}) {
       exit_code: run.code,
       signal: run.signal
     });
+    if (files && files.output_file) {
+      const outName = safeFileName(files.output_file);
+      if (outName) {
+        try {
+          out.file_output = await fs.promises.readFile(path.join(dir, outName), 'utf8');
+        } catch {
+          out.file_missing = true;
+          out.file_output = '';
+        }
+      }
+    }
     if (run.timedOut) out.status = 'timeout';
     else if (run.signal) out.status = 'runtime_error';
     return exitStatus(out, lang);
@@ -208,9 +254,13 @@ async function local(source, stdin, { wall = 5, lang = 'c' } = {}) {
 const BACKENDS = { local, judge0, wandbox, piston };
 
 function order() {
-  if (COMPILERS) return COMPILERS.split(',').map((s) => s.trim()).filter((s) => BACKENDS[s]);
+  if (COMPILERS) {
+    return COMPILERS.split(',')
+      .map((s) => s.trim())
+      .filter((s) => BACKENDS[s] && (s !== 'local' || ALLOW_LOCAL_COMPILER));
+  }
   const list = [];
-  if (process.env.LOCAL_COMPILER !== '0') list.push('local');
+  if (ALLOW_LOCAL_COMPILER) list.push('local');
   if (JUDGE0_URL) list.push('judge0');
   if (PISTON_URL) list.push('piston');
   if (process.env.WANDBOX_DISABLED !== '1') list.push('wandbox');
@@ -241,6 +291,50 @@ async function execute(source, stdin = '', opts = {}) {
 }
 
 const norm = (s) => String(s ?? '').replace(/\r\n/g, '\n').split('\n').map((l) => l.replace(/[ \t]+$/, '')).join('\n').replace(/\n+$/, '');
+
+// Lenient comparison: ignores interactive prompts ("Enter n:", "Output:", etc.), case, and extra spacing
+const PROMPT_RE = /(?:^|(?<=\s))(?:(?:please\s+)?(?:enter|input|type|give|provide|output|result|answer|value|sum|total|number|string|array|elements?|size|choice|menu|option|count|name|file|data|read|write)[^:\n]{0,60}:\s*)/gi;
+
+function lenientNormalize(str, expectedHasColon = false) {
+  let s = norm(str);
+  if (!expectedHasColon) {
+    s = s
+      .split('\n')
+      .map((line) => {
+        let cleaned = line.replace(PROMPT_RE, ' ');
+        // If line still begins with a short interactive label "Something: value", strip the label
+        cleaned = cleaned.replace(/^\s*[A-Za-z][A-Za-z0-9 _()[\]-]{0,40}:\s+/, '');
+        return cleaned;
+      })
+      .join(' ');
+  }
+  return s.toLowerCase().replace(/\s+/g, ' ').trim();
+}
+
+function matchesOutput(expected, actual, compareMode = 'exact') {
+  if (compareMode !== 'lenient') {
+    return norm(actual) === norm(expected);
+  }
+  const expNorm = norm(expected);
+  const expHasColon = expNorm.includes(':');
+  const expClean = expNorm.toLowerCase().replace(/\s+/g, ' ').trim();
+  const gotSimple = norm(actual).toLowerCase().replace(/\s+/g, ' ').trim();
+  if (gotSimple === expClean) return true;
+  const gotStripped = lenientNormalize(actual, expHasColon);
+  if (gotStripped === expClean) return true;
+  // Also allow matching when prompt sits right before value without trailing space (e.g., "Enter n:42")
+  if (!expHasColon) {
+    const colonTail = norm(actual)
+      .split('\n')
+      .map((l) => (l.includes(':') ? l.slice(l.lastIndexOf(':') + 1) : l))
+      .join(' ')
+      .toLowerCase()
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (colonTail === expClean) return true;
+  }
+  return false;
+}
 
 function cString(s) {
   let out = '"';
@@ -325,38 +419,88 @@ for _cq_i, _cq_data in enumerate(_cq_inputs):
 
 const SIGNALS = { 6: 'Aborted', 8: 'Floating point exception (division by zero?)', 11: 'Segmentation fault (invalid memory access)', 14: 'Time limit exceeded', 9: 'Killed' };
 
-function verdict(test, got, statusInfo) {
+function verdict(test, got, statusInfo, opts = {}) {
+  const compareMode = opts.compareMode === 'lenient' ? 'lenient' : 'exact';
   if (statusInfo.status === 'timeout') return { pass: false, verdict: 'Time limit exceeded', got: norm(got) };
   if (statusInfo.status === 'runtime_error') return { pass: false, verdict: 'Runtime error: ' + (statusInfo.detail || 'crashed'), got: norm(got) };
-  const pass = norm(got) === norm(test.out);
+  if (opts.fileMissing) {
+    return { pass: false, verdict: `Missing output file: ${opts.outputFile}`, got: '' };
+  }
+  const pass = matchesOutput(test.out, got, compareMode);
   return { pass, verdict: pass ? 'Passed' : 'Wrong answer', got: norm(got) };
 }
 
-async function perTest(source, tests, lang) {
+function mergeFiles(questionFiles, testFiles) {
+  if (!questionFiles && !testFiles) return null;
+  const qIn = Array.isArray(questionFiles?.input_files) ? questionFiles.input_files : [];
+  const tIn = Array.isArray(testFiles?.input_files) ? testFiles.input_files : [];
+  const byName = new Map();
+  for (const f of [...qIn, ...tIn]) {
+    if (f?.name) byName.set(f.name, f);
+  }
+  const output_file = testFiles?.output_file || questionFiles?.output_file || null;
+  if (!byName.size && !output_file) return null;
+  return { input_files: Array.from(byName.values()), output_file };
+}
+
+async function perTest(source, tests, lang, opts = {}) {
+  const compareMode = opts.compareMode === 'lenient' ? 'lenient' : 'exact';
   const results = new Array(tests.length);
-  const first = await execute(source, tests[0].in, { lang });
-  if (first.status === 'compile_error') return { compile_output: first.compile_output || first.stderr, results: [], backend: first.backend };
-  results[0] = verdict(tests[0], first.stdout, { status: first.status, detail: first.message || first.signal });
+
+  const runOne = async (t) => {
+    const files = mergeFiles(opts.files, t.files);
+    const x = await execute(source, t.in, { lang, files });
+    if (x.status === 'compile_error') return { compileError: x.compile_output || x.stderr, backend: x.backend };
+    const useFile = Boolean(files?.output_file);
+    const got = useFile ? (x.file_output ?? '') : x.stdout;
+    return {
+      backend: x.backend,
+      res: verdict(t, got, { status: x.status, detail: x.message || x.signal }, {
+        compareMode,
+        outputFile: files?.output_file,
+        fileMissing: useFile && x.file_missing
+      })
+    };
+  };
+
+  const first = await runOne(tests[0]);
+  if (first.compileError !== undefined) return { compile_output: first.compileError, results: [], backend: first.backend };
+  results[0] = first.res;
   let i = 1;
   async function worker() {
     while (i < tests.length) {
       const k = i++;
-      const x = await execute(source, tests[k].in, { lang });
-      results[k] = verdict(tests[k], x.stdout, { status: x.status, detail: x.message || x.signal });
+      const r = await runOne(tests[k]);
+      results[k] = r.res || { pass: false, verdict: 'Error', got: '' };
     }
   }
   await Promise.all([worker(), worker()]);
   return { compile_output: '', results, backend: first.backend, mode: 'per-test' };
 }
 
-async function runTests(source, tests, lang = 'c') {
+const HARNESS_SENSITIVE_C_RE = /__attribute__|#pragma|\bconstructor\b|\bcq_harness\b|\bcq_in\b|\bcq_len\b/;
+
+async function runTests(source, tests, lang = 'c', opts = {}) {
   lang = langOf(lang);
-  if (process.env.HARNESS === 'off' || lang === 'java') return perTest(source, tests, lang);
+  const compareMode = opts.compareMode === 'lenient' ? 'lenient' : 'exact';
+  const hasFiles = Boolean(
+    opts.files?.input_files?.length ||
+    opts.files?.output_file ||
+    tests.some((t) => t?.files?.input_files?.length || t?.files?.output_file)
+  );
+  if (
+    hasFiles ||
+    process.env.HARNESS === 'off' ||
+    lang === 'java' ||
+    ((lang === 'c' || lang === 'cpp') && HARNESS_SENSITIVE_C_RE.test(String(source || '')))
+  ) {
+    return perTest(source, tests, lang, { compareMode, files: opts.files });
+  }
   const token = 'CQ' + crypto.randomBytes(8).toString('hex');
   const inputs = tests.map((t) => t.in);
   const harness = lang === 'python' ? buildPythonHarness(source, inputs, token) : buildHarness(source, inputs, token);
   const x = await execute(harness, '', { cpu: 6, wall: 15, lang });
-  if (x.status === 'compile_error') return perTest(source, tests, lang);
+  if (x.status === 'compile_error') return perTest(source, tests, lang, { compareMode, files: opts.files });
   const syntax = x.stdout.match(new RegExp(`${token}\\|SYNTAX\\|([A-Za-z0-9+/=]*)`));
   if (syntax) return { compile_output: unb64(syntax[1]).replace(/^Traceback[^\n]*\n/, ''), results: [], backend: x.backend, mode: 'harness' };
   const re = new RegExp(`(?:^|\\n)${token}\\|(\\d+)\\|(-?\\d+)\\|([A-Za-z0-9+/=]*)\\n`, 'g');
@@ -368,7 +512,7 @@ async function runTests(source, tests, lang = 'c') {
     const sig = st & 0x7f, code = (st >> 8) & 0xff;
     const info = sig === 0 ? (lang === 'python' && code === 3 ? { status: 'runtime_error', detail: detail || 'exception' } : { status: 'ok' })
       : sig === 14 || sig === 9 || sig === 24 ? { status: 'timeout' } : { status: 'runtime_error', detail: SIGNALS[sig] || `signal ${sig}` };
-    results[k] = verdict(tests[k], chunk, info);
+    results[k] = verdict(tests[k], chunk, info, { compareMode });
   }
   const done = results.filter(Boolean).length;
   if (done === tests.length) return { compile_output: '', results, backend: x.backend, mode: 'harness' };
@@ -376,7 +520,7 @@ async function runTests(source, tests, lang = 'c') {
     for (let k = 0; k < tests.length; k++) if (!results[k]) results[k] = { pass: false, verdict: 'Time limit exceeded', got: '' };
     return { compile_output: '', results, backend: x.backend, mode: 'harness' };
   }
-  return perTest(source, tests, lang);
+  return perTest(source, tests, lang, { compareMode, files: opts.files });
 }
 
 function registerBackend(name, fn) { BACKENDS[name] = fn; }
@@ -387,8 +531,10 @@ module.exports = {
   runTests,
   buildHarness,
   buildPythonHarness,
+  buildSafeExecEnv,
   wandboxJava,
   norm,
+  matchesOutput,
   order,
   LANGS,
   LANGUAGE_LIST,

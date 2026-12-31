@@ -23,3 +23,26 @@ server.listen(PORT, '0.0.0.0', () => {
     .then(() => console.log('Cache warm-up completed'))
     .catch((err) => console.warn('Startup cache warm-up skipped:', err.message));
 });
+
+let shuttingDown = false;
+function gracefulShutdown(signal) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  console.warn(`[server] Received ${signal}; shutting down gracefully...`);
+  server.close(() => {
+    Promise.resolve(prisma.$disconnect?.())
+      .catch(() => {})
+      .finally(() => process.exit(0));
+  });
+  setTimeout(() => process.exit(1), 10000).unref();
+}
+
+process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
+process.on('SIGINT', () => gracefulShutdown('SIGINT'));
+process.on('unhandledRejection', (reason) => {
+  console.error('[unhandledRejection]', reason);
+});
+process.on('uncaughtException', (err) => {
+  console.error('[uncaughtException]', err);
+  gracefulShutdown('uncaughtException');
+});

@@ -5,6 +5,8 @@ const jwt = require('jsonwebtoken');
 const { SESSION_SECRET, JWT_EXPIRES_IN } = require('../../config/env');
 const { validRegNo } = require('../../utils/validators');
 const { hits, limited } = require('../../middlewares/rateLimiter');
+const { revokeUserTokens, revokeSession } = require('../../middlewares/auth.middleware');
+const { auditLog } = require('../../utils/auditLogger');
 const { sendPasswordResetEmail } = require('../../utils/mailer');
 const {
   hashEmail,
@@ -16,14 +18,32 @@ const {
   verifySecretCode
 } = require('../../utils/crypto');
 
-function signSessionToken(u) {
+function detectBrowser(ua = '') {
+  const s = String(ua || '');
+  if (/Edg\//i.test(s)) return 'Edge';
+  if (/OPR\/|Opera/i.test(s)) return 'Opera';
+  if (/Chrome\/|CriOS/i.test(s) && !/Edg\//i.test(s)) return 'Chrome';
+  if (/Firefox\/|FxiOS/i.test(s)) return 'Firefox';
+  if (/Safari\//i.test(s) && !/Chrome\//i.test(s)) return 'Safari';
+  return s ? 'Other' : 'Unknown';
+}
+
+function signSessionToken(u, sessionId = null) {
   return jwt.sign(
-    { id: u.id, reg_no: u.reg_no, role: u.role, cls: u.class_id ?? null },
+    {
+      id: u.id,
+      reg_no: u.reg_no,
+      role: u.role,
+      cls: u.class_id ?? null,
+      ...(sessionId ? { sid: sessionId } : {})
+    },
     SESSION_SECRET,
     { expiresIn: JWT_EXPIRES_IN, algorithm: 'HS256' }
   );
 }
 
+const MAX_RESET_SESSIONS = 10000;
+const MAX_OTP_ATTEMPTS = 5;
 const resetStore = new Map();
 setInterval(() => {
   const now = Date.now();
@@ -32,8 +52,8 @@ setInterval(() => {
   }
 }, 5 * 60 * 1000).unref();
 
-async function login(regNo, password, clientIp) {
-  if (!validRegNo(regNo) || typeof password !== 'string') {
+async function login(regNo, password, clientIp, userAgent = '') {
+  if (!validRegNo(regNo) || typeof password !== 'string' || password.length === 0 || password.length > 128) {
     const err = new Error('Invalid credentials');
     err.status = 400;
     throw err;
@@ -42,6 +62,7 @@ async function login(regNo, password, clientIp) {
   const k1 = 'login:' + regNo.toLowerCase();
   const k2 = 'loginip:' + clientIp;
   if ((hits.get(k1)?.n || 0) >= 8 || (hits.get(k2)?.n || 0) >= 30) {
+    auditLog('login_rate_limited', { reg_no: regNo, ip: clientIp }, 'warn');
     const err = new Error('Too many failed attempts. Try again in 15 minutes.');
     err.status = 429;
     throw err;
@@ -52,6 +73,7 @@ async function login(regNo, password, clientIp) {
   });
 
   if (u && u.active === false) {
+    auditLog('login_disabled_account', { userId: u.id, reg_no: regNo, ip: clientIp }, 'warn');
     const err = new Error('This account is disabled. Contact your faculty.');
     err.status = 403;
     throw err;
@@ -60,6 +82,7 @@ async function login(regNo, password, clientIp) {
   if (!u || !(await verifyPassword(password, u.password_hash))) {
     limited(k1, 1e9, 900000);
     limited(k2, 1e9, 900000);
+    auditLog('login_failed', { reg_no: regNo, ip: clientIp }, 'warn');
     const err = new Error('Invalid credentials');
     err.status = 401;
     throw err;
@@ -85,10 +108,23 @@ async function login(regNo, password, clientIp) {
     }).catch(() => {});
   }
 
-  const token = signSessionToken(u);
+  const session = await prisma.userSession
+    .create({
+      data: {
+        user_id: u.id,
+        ip: String(clientIp || '').slice(0, 64),
+        user_agent: String(userAgent || '').slice(0, 300),
+        browser: detectBrowser(userAgent)
+      },
+      select: { id: true }
+    })
+    .catch(() => null);
+
+  const token = signSessionToken(u, session?.id || null);
 
   return {
     token,
+    session_id: session?.id || null,
     user: {
       reg_no: u.reg_no,
       display_name: u.display_name,
@@ -98,7 +134,19 @@ async function login(regNo, password, clientIp) {
   };
 }
 
-async function changePassword(userId, currentPassword, newPassword) {
+async function logout(userId, clientIp = '', sessionId = null) {
+  if (sessionId) {
+    revokeSession(sessionId);
+    prisma.userSession.updateMany({ where: { id: String(sessionId), user_id: userId }, data: { revoked_at: new Date() } }).catch(() => {});
+  } else {
+    revokeUserTokens(userId, Date.now());
+    prisma.userSession.updateMany({ where: { user_id: userId, revoked_at: null }, data: { revoked_at: new Date() } }).catch(() => {});
+  }
+  auditLog('logout', { userId, sessionId, ip: clientIp }, 'info');
+  return { ok: true };
+}
+
+async function changePassword(userId, currentPassword, newPassword, clientIp = '') {
   if (typeof newPassword !== 'string' || newPassword.length < 10 || newPassword.length > 128) {
     const err = new Error('New password must have 10–128 characters');
     err.status = 400;
@@ -106,7 +154,13 @@ async function changePassword(userId, currentPassword, newPassword) {
   }
 
   const u = await prisma.user.findUnique({ where: { id: userId } });
-  if (!u || typeof currentPassword !== 'string' || !(await verifyPassword(currentPassword, u.password_hash))) {
+  if (
+    !u ||
+    typeof currentPassword !== 'string' ||
+    currentPassword.length > 128 ||
+    !(await verifyPassword(currentPassword, u.password_hash))
+  ) {
+    auditLog('password_change_failed', { userId, ip: clientIp }, 'warn');
     const err = new Error('Incorrect current password');
     err.status = 403;
     throw err;
@@ -118,7 +172,13 @@ async function changePassword(userId, currentPassword, newPassword) {
     data: { password_hash: newHash, must_change_password: false }
   });
 
-  return { ok: true };
+  // Invalidate all previously issued tokens across other devices and issue a fresh token
+  const revokeAt = Date.now() - 1000;
+  revokeUserTokens(userId, revokeAt);
+  const token = signSessionToken(u);
+  auditLog('password_changed', { userId, ip: clientIp }, 'info');
+
+  return { ok: true, token };
 }
 
 async function refreshSession(userId) {
@@ -133,6 +193,7 @@ async function refreshSession(userId) {
       college: true,
       year: true,
       section: true,
+      avatar_url: true,
       role: true,
       active: true,
       must_change_password: true,
@@ -178,6 +239,7 @@ async function getMe(userId) {
       college: true,
       year: true,
       section: true,
+      avatar_url: true,
       role: true,
       must_change_password: true,
       is_admin: true,
@@ -246,7 +308,14 @@ async function updateProfile(userId, data) {
   return getMe(userId);
 }
 
-async function register(data) {
+async function register(data, clientIp = '') {
+  if (clientIp && limited('regip:' + clientIp, 10, 3600000)) {
+    auditLog('register_rate_limited', { ip: clientIp }, 'warn');
+    const err = new Error('Too many registration attempts. Please try again later.');
+    err.status = 429;
+    throw err;
+  }
+
   const {
     full_name,
     reg_no,
@@ -272,14 +341,14 @@ async function register(data) {
     throw err;
   }
 
-  if (!cleanName || cleanName.length < 2) {
-    const err = new Error('Please enter your full name (at least 2 characters).');
+  if (!cleanName || cleanName.length < 2 || cleanName.length > 80) {
+    const err = new Error('Please enter your full name (2–80 characters).');
     err.status = 400;
     throw err;
   }
 
-  if (!password || typeof password !== 'string' || password.length < 6) {
-    const err = new Error('Password must be at least 6 characters.');
+  if (!password || typeof password !== 'string' || password.length < 8 || password.length > 128) {
+    const err = new Error('Password must be between 8 and 128 characters.');
     err.status = 400;
     throw err;
   }
@@ -290,45 +359,24 @@ async function register(data) {
     throw err;
   }
 
-  // Check if reg_no already exists
-  const existingUser = await prisma.user.findUnique({
-    where: { reg_no: cleanRegNo }
-  });
-  if (existingUser) {
-    const err = new Error(`An account with registration number ${cleanRegNo} already exists.`);
+  // Check for existing reg_no or email without leaking which specific field conflicted
+  const [existingUser, existingEmail] = await Promise.all([
+    prisma.user.findUnique({ where: { reg_no: cleanRegNo }, select: { id: true } }),
+    cleanEmail
+      ? prisma.user.findFirst({ where: { email_hash: hashEmail(cleanEmail) }, select: { id: true } })
+      : Promise.resolve(null)
+  ]);
+  if (existingUser || existingEmail) {
+    const err = new Error('An account with these details already exists. Please sign in or reset your password.');
     err.status = 409;
     throw err;
   }
 
-  // Check if email already taken (via HMAC-SHA256 blind index)
-  if (cleanEmail) {
-    const existingEmail = await prisma.user.findFirst({
-      where: { email_hash: hashEmail(cleanEmail) },
-      select: { id: true }
-    });
-    if (existingEmail) {
-      const err = new Error('An account with this email address already exists.');
-      err.status = 409;
-      throw err;
-    }
-  }
-
-  // Find or create matching Class if college / year / section are provided
+  // Only link to an existing institutional Class (do not allow unauthenticated callers to create arbitrary Class rows)
   let classId = null;
   if (cleanCollege || cleanSection || numYear) {
     const classCode = `${cleanCollege.replace(/[^A-Za-z0-9]/g, '').slice(0, 8).toUpperCase() || 'COL'}-${numYear || 1}-${cleanSection || 'GEN'}`;
-    let cls = await prisma.class.findUnique({ where: { code: classCode } });
-    if (!cls) {
-      cls = await prisma.class.create({
-        data: {
-          code: classCode,
-          name: `${cleanCollege || 'Campus'} - Y${numYear || 1} Sec ${cleanSection || 'General'}`,
-          institution: cleanCollege || 'Institution',
-          year: numYear || 1,
-          sec: cleanSection || 'A'
-        }
-      }).catch(() => null);
-    }
+    const cls = await prisma.class.findUnique({ where: { code: classCode }, select: { id: true } });
     if (cls) classId = cls.id;
   }
 
@@ -383,13 +431,23 @@ async function register(data) {
   };
 }
 
-async function requestResetCode(email, phone) {
+async function requestResetCode(email, phone, clientIp = '') {
   const cleanEmail = String(email || '').trim().toLowerCase();
   const cleanPhoneDigits = String(phone || '').replace(/\D/g, '');
 
   if (!cleanEmail || !cleanPhoneDigits) {
     const err = new Error('Please enter both your registered email and mobile number.');
     err.status = 400;
+    throw err;
+  }
+
+  if (
+    (clientIp && limited('resetreqip:' + clientIp, 5, 900000)) ||
+    limited('resetreqem:' + hashEmail(cleanEmail), 3, 900000)
+  ) {
+    auditLog('password_reset_rate_limited', { ip: clientIp }, 'warn');
+    const err = new Error('Too many reset requests. Please try again in 15 minutes.');
+    err.status = 429;
     throw err;
   }
 
@@ -416,43 +474,91 @@ async function requestResetCode(email, phone) {
     );
   });
 
-  if (!matchedUser) {
-    const err = new Error('No registered account was found matching this email and phone number.');
-    err.status = 404;
-    throw err;
+  if (!matchedUser || matchedUser.active === false) {
+    auditLog('password_reset_unmatched', { ip: clientIp }, 'warn');
+    // Return uniform response structure without revealing account existence
+    return {
+      ok: true,
+      message: 'If an account matches those details, a verification code has been sent to your registered email.',
+      reset_token: crypto.randomUUID()
+    };
   }
 
-  const code = Math.floor(100000 + Math.random() * 900000).toString();
+  const code = crypto.randomInt(100000, 1000000).toString();
   const resetToken = crypto.randomUUID();
+
+  if (resetStore.size >= MAX_RESET_SESSIONS) {
+    const oldest = resetStore.keys().next().value;
+    if (oldest !== undefined) resetStore.delete(oldest);
+  }
 
   resetStore.set(resetToken, {
     userId: matchedUser.id,
     codeHash: hashSecretCode(code),
     verified: false,
+    attempts: 0,
     expiresAt: Date.now() + 10 * 60 * 1000 // 10 minutes
   });
 
-  // Dispatch real email to user's registered inbox
-  await sendPasswordResetEmail(matchedUser.email, code, matchedUser.display_name).catch((err) => {
-    console.error('[MAILER FAILED]', err.message);
-  });
+  try {
+    await sendPasswordResetEmail(matchedUser.email, code, matchedUser.display_name);
+  } catch (mailErr) {
+    resetStore.delete(resetToken);
+    console.error('[MAILER FAILED]', mailErr.message);
+    const err = new Error('Unable to send verification email right now. Please try again later.');
+    err.status = 503;
+    throw err;
+  }
+
+  auditLog('password_reset_requested', { userId: matchedUser.id, ip: clientIp }, 'info');
 
   return {
     ok: true,
-    message: `Verification code sent to ${matchedUser.email}. Please check your inbox.`,
+    message: 'If an account matches those details, a verification code has been sent to your registered email.',
     reset_token: resetToken
   };
 }
 
-async function verifyResetCode(resetToken, code) {
+async function verifyResetCode(resetToken, code, clientIp = '') {
+  if (clientIp && limited('resetverip:' + clientIp, 15, 900000)) {
+    auditLog('password_reset_verify_rate_limited', { ip: clientIp }, 'warn');
+    const err = new Error('Too many verification attempts. Please try again later.');
+    err.status = 429;
+    throw err;
+  }
+
+  if (typeof resetToken !== 'string' || typeof code !== 'string') {
+    const err = new Error('Invalid verification request.');
+    err.status = 400;
+    throw err;
+  }
+
   const entry = resetStore.get(resetToken);
   if (!entry || entry.expiresAt < Date.now()) {
+    resetStore.delete(resetToken);
     const err = new Error('Verification session has expired. Please request a new code.');
     err.status = 400;
     throw err;
   }
 
+  if (entry.attempts >= MAX_OTP_ATTEMPTS) {
+    resetStore.delete(resetToken);
+    auditLog('password_reset_otp_lockout', { userId: entry.userId, ip: clientIp }, 'warn');
+    const err = new Error('Too many invalid verification codes. Please request a new code.');
+    err.status = 429;
+    throw err;
+  }
+
   if (!verifySecretCode(code, entry.codeHash)) {
+    entry.attempts += 1;
+    if (entry.attempts >= MAX_OTP_ATTEMPTS) {
+      resetStore.delete(resetToken);
+      auditLog('password_reset_otp_lockout', { userId: entry.userId, ip: clientIp }, 'warn');
+      const err = new Error('Too many invalid verification codes. Please request a new code.');
+      err.status = 429;
+      throw err;
+    }
+    auditLog('password_reset_otp_failed', { userId: entry.userId, attempts: entry.attempts, ip: clientIp }, 'warn');
     const err = new Error('Invalid 6-digit verification code. Please check your email and try again.');
     err.status = 400;
     throw err;
@@ -462,7 +568,13 @@ async function verifyResetCode(resetToken, code) {
   return { ok: true, message: 'Verification successful. Please enter your new password.' };
 }
 
-async function resetPassword(resetToken, newPassword) {
+async function resetPassword(resetToken, newPassword, clientIp = '') {
+  if (clientIp && limited('resetfinip:' + clientIp, 10, 900000)) {
+    const err = new Error('Too many password reset attempts. Please try again later.');
+    err.status = 429;
+    throw err;
+  }
+
   const entry = resetStore.get(resetToken);
   if (!entry || !entry.verified || entry.expiresAt < Date.now()) {
     const err = new Error('Reset session has expired or is invalid. Please request a new verification code.');
@@ -470,8 +582,8 @@ async function resetPassword(resetToken, newPassword) {
     throw err;
   }
 
-  if (!newPassword || typeof newPassword !== 'string' || newPassword.length < 6) {
-    const err = new Error('New password must have at least 6 characters.');
+  if (!newPassword || typeof newPassword !== 'string' || newPassword.length < 8 || newPassword.length > 128) {
+    const err = new Error('New password must have between 8 and 128 characters.');
     err.status = 400;
     throw err;
   }
@@ -485,7 +597,9 @@ async function resetPassword(resetToken, newPassword) {
     }
   });
 
+  revokeUserTokens(entry.userId, Date.now());
   resetStore.delete(resetToken);
+  auditLog('password_reset_completed', { userId: entry.userId, ip: clientIp }, 'info');
 
   return {
     ok: true,
@@ -497,6 +611,7 @@ module.exports = {
   login,
   register,
   refreshSession,
+  logout,
   changePassword,
   getMe,
   updateProfile,

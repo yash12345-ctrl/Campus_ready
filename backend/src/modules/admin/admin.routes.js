@@ -8,6 +8,6 @@ const { faculty, admin } = require('../../middlewares/role.middleware');
 router.get('/admin/faculty', auth, faculty, admin, adminController.getFaculty);
 router.post('/admin/faculty', auth, faculty, admin, adminController.addFaculty);
 router.patch('/admin/faculty/:id', auth, faculty, admin, adminController.updateFaculty);
-router.delete('/faculty/students/:id', auth, faculty, admin, adminController.deleteStudent);
+router.delete('/admin/faculty/:id', auth, faculty, admin, adminController.deleteFaculty);
 
 module.exports = router;

@@ -1,7 +1,9 @@
 import React, { useState, useMemo } from 'react';
 import './PracticeTab.css';
-import { Topic, Track } from '../../types';
+import { Topic, Track, User } from '../../types';
 import { apiRequest } from '../../api/client';
+import { SegmentedControl } from '../shared/FacultyUI';
+import { PracticeChallengesView } from './PracticeChallengesView';
 import {
   Plus,
   Trash2,
@@ -27,6 +29,9 @@ import {
 } from 'lucide-react';
 
 interface PracticeTabProps {
+  user: User;
+  classes: any[];
+  selectedClassId: string;
   overview: any;
   onRefresh: () => void;
 }
@@ -71,7 +76,8 @@ function getTopicIcon(topic: Topic): React.ReactNode {
   return <BookOpen size={17} strokeWidth={1.85} />;
 }
 
-export const PracticeTab: React.FC<PracticeTabProps> = ({ overview, onRefresh }) => {
+export const PracticeTab: React.FC<PracticeTabProps> = ({ user, classes, selectedClassId, overview, onRefresh }) => {
+  const [view, setView] = useState<'challenges' | 'topics'>('challenges');
   const topics: Topic[] = overview?.topics || [];
   const tracks: Track[] = overview?.tracks || [
     { id: 'programming', name: 'Programming', icon: '' },
@@ -254,8 +260,42 @@ export const PracticeTab: React.FC<PracticeTabProps> = ({ overview, onRefresh })
     }
   };
 
+  if (view === 'challenges') {
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <div className="fp-actions">
+          <SegmentedControl<'challenges' | 'topics'>
+            value={view}
+            onChange={setView}
+            options={[
+              { value: 'challenges', label: <><Code2 size={13} /> Practice Challenges</> },
+              { value: 'topics', label: <><Layers size={13} /> Topics &amp; Heatmap</>, count: topics.length }
+            ]}
+          />
+        </div>
+        <PracticeChallengesView
+          user={user}
+          classes={classes}
+          selectedClassId={selectedClassId}
+          topics={topics.map((t) => ({ id: t.id, name: t.name }))}
+          onRefreshOverview={onRefresh}
+        />
+      </div>
+    );
+  }
+
   return (
     <div className="pt">
+      <div className="fp-actions" style={{ marginBottom: 4 }}>
+        <SegmentedControl<'challenges' | 'topics'>
+          value={view}
+          onChange={setView}
+          options={[
+            { value: 'challenges', label: <><Code2 size={13} /> Practice Challenges</> },
+            { value: 'topics', label: <><Layers size={13} /> Topics &amp; Heatmap</>, count: topics.length }
+          ]}
+        />
+      </div>
       {/* Header & KPI Strip */}
       <section className="pt-header-card">
         <div className="pt-header-top">

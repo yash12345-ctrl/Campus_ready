@@ -1,0 +1,204 @@
+.lab-cover {
+  position: relative;
+  height: 158px;
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  overflow: hidden;
+  color: #f8fafc;
+  user-select: none;
+}
+
+.lab-cover.colab {
+  background: radial-gradient(circle at 85% 20%, rgba(245, 158, 11, 0.32), transparent 55%),
+    linear-gradient(135deg, #0f172a 0%, #1e1b4b 58%, #312e81 100%);
+}
+
+.lab-cover.guided {
+  background: radial-gradient(circle at 85% 20%, rgba(16, 185, 129, 0.32), transparent 55%),
+    linear-gradient(135deg, #06221b 0%, #064e3b 58%, #0f766e 100%);
+}
+
+.lab-cover.lab_set {
+  background: radial-gradient(circle at 85% 20%, rgba(59, 130, 246, 0.34), transparent 55%),
+    linear-gradient(135deg, #0b1224 0%, #172554 58%, #1e3a8a 100%);
+}
+
+.lab-cover-grid-bg {
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.045) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.045) 1px, transparent 1px);
+  background-size: 22px 22px;
+  pointer-events: none;
+}
+
+.lab-cover-top {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.lab-cover-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+  backdrop-filter: blur(6px);
+}
+
+.lab-cover-chip.amber {
+  background: rgba(245, 158, 11, 0.22);
+  border-color: rgba(251, 191, 36, 0.45);
+  color: #fef3c7;
+}
+
+.lab-cover-chip.green {
+  background: rgba(34, 197, 94, 0.22);
+  border-color: rgba(74, 222, 128, 0.45);
+  color: #dcfce7;
+}
+
+.lab-cover-chip.red {
+  background: rgba(239, 68, 68, 0.26);
+  border-color: rgba(248, 113, 113, 0.5);
+  color: #fee2e2;
+}
+
+.lab-cover-visual {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.lab-cover-window {
+  flex: 1;
+  max-width: 310px;
+  background: rgba(9, 13, 24, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 10px;
+  padding: 9px 12px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  line-height: 1.48;
+  color: #cbd5e1;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.28);
+}
+
+.lab-cover-dots {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-bottom: 6px;
+}
+
+.lab-cover-dots span {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+
+.lab-cover-badge-box {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.lab-cover-score {
+  font-size: 13px;
+  font-weight: 700;
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  padding: 5px 10px;
+  border-radius: 8px;
+  color: #fff;
+}
+
+.student-labs-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(460px, 1fr));
+  gap: 18px;
+}
+
+.student-lab-card {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.student-lab-card:hover {
+  border-color: #cbd5e1;
+  box-shadow: 0 6px 22px rgba(15, 23, 42, 0.06);
+}
+
+.student-lab-body {
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  flex: 1;
+}
+
+.student-lab-foot {
+  padding: 12px 20px;
+  border-top: 1px solid #f1f5f9;
+  background: #fafbfc;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.colab-steps-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.colab-step-box {
+  padding: 10px 11px;
+  border-radius: 10px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.colab-step-num {
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #64748b;
+}
+
+@media (max-width: 680px) {
+  .student-labs-grid {
+    grid-template-columns: 1fr;
+  }
+  .colab-steps-row {
+    grid-template-columns: 1fr;
+  }
+}

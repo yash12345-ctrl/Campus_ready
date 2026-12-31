@@ -5,6 +5,7 @@ const { xpFor } = require('../../config/constants');
 const { APP_TIMEZONE } = require('../../config/env');
 const { today } = require('../../utils/validators');
 const crypto = require('crypto');
+const { facultyInfo } = require('../../middlewares/role.middleware');
 const compiler = require('../compiler/compiler.service');
 
 const DAILY_BONUS_XP = 15;
@@ -42,6 +43,10 @@ function formatQuestion(q) {
     level: Math.min(3, Math.max(1, q.level || 1)),
     title: q.title,
     interview: Boolean(q.interview),
+    test_only: Boolean(q.test_only),
+    compare_mode: q.compare_mode === 'lenient' ? 'lenient' : 'exact',
+    files: q.files || null,
+    fn_spec: q.fn_spec || null,
     hint: q.hint || '',
     explain: q.explain || ''
   };
@@ -93,7 +98,7 @@ async function findItem(slugOrId) {
   if (!slugOrId) return null;
   const key = String(slugOrId);
   const index = await cached('items:index', ITEMS_TTL_MS, async () => {
-    const all = await itemsForClass(null);
+    const all = await itemsForClass('all');
     const byKey = new Map();
     for (const it of all) {
       if (it.slug) byKey.set(String(it.slug), it);
@@ -115,19 +120,43 @@ async function findItem(slugOrId) {
   return q ? formatQuestion(q) : null;
 }
 
-const visibleTo = (it, cls) => true;
+const visibleTo = (it, cls) =>
+  it.class_id === null ||
+  (cls !== null && cls !== undefined && cls !== '' && Number(it.class_id) === Number(cls));
 
 async function itemsForClass(cls) {
-  const cacheKey =
-    cls === null || cls === undefined || cls === ''
-      ? 'items:all'
-      : `items:cls:${Number(cls)}`;
+  if (cls === 'all') {
+    return cached('items:all', ITEMS_TTL_MS, async () => {
+      const questions = await prisma.question.findMany({
+        where: { active: true },
+        orderBy: { id: 'asc' }
+      });
+      return questions.map(formatQuestion);
+    });
+  }
+
+  if (Array.isArray(cls)) {
+    const ids = Array.from(new Set(cls.map(Number).filter((n) => Number.isInteger(n) && n > 0))).sort((a, b) => a - b);
+    const cacheKey = `items:set:${ids.join(',')}`;
+    return cached(cacheKey, ITEMS_TTL_MS, async () => {
+      const where = ids.length
+        ? { active: true, OR: [{ class_id: null }, { class_id: { in: ids } }] }
+        : { active: true, class_id: null };
+      const questions = await prisma.question.findMany({
+        where,
+        orderBy: { id: 'asc' }
+      });
+      return questions.map(formatQuestion);
+    });
+  }
+
+  const isGlobalOnly = cls === null || cls === undefined || cls === '';
+  const cacheKey = isGlobalOnly ? 'items:global' : `items:cls:${Number(cls)}`;
 
   return cached(cacheKey, ITEMS_TTL_MS, async () => {
-    const where =
-      cls === null || cls === undefined || cls === ''
-        ? { active: true }
-        : { active: true, OR: [{ class_id: null }, { class_id: Number(cls) }] };
+    const where = isGlobalOnly
+      ? { active: true, class_id: null }
+      : { active: true, OR: [{ class_id: null }, { class_id: Number(cls) }] };
 
     const questions = await prisma.question.findMany({
       where,
@@ -137,15 +166,18 @@ async function itemsForClass(cls) {
   });
 }
 
-async function publicItemsForClass(cls) {
+async function publicItemsForClass(cls, { includeTestOnly = false } = {}) {
+  const suffix = includeTestOnly ? ':withTest' : '';
   const cacheKey =
-    cls === null || cls === undefined || cls === ''
+    (cls === 'all'
       ? 'publicItems:all'
-      : `publicItems:cls:${Number(cls)}`;
+      : cls === null || cls === undefined || cls === ''
+        ? 'publicItems:global'
+        : `publicItems:cls:${Number(cls)}`) + suffix;
 
   return cached(cacheKey, ITEMS_TTL_MS, async () => {
     const items = await itemsForClass(cls);
-    return items.map(publicItem);
+    return (includeTestOnly ? items : items.filter((i) => !i.test_only)).map(publicItem);
   });
 }
 
@@ -161,21 +193,31 @@ function summaryItem(it) {
     level: it.level,
     title: it.title,
     interview: it.interview,
+    test_only: Boolean(it.test_only),
+    compare_mode: it.compare_mode || 'exact',
+    has_files: Boolean(it.files?.input_files?.length || it.files?.output_file),
+    is_function_only: Boolean(it.fn_spec),
+    lang: it.solutionLang || null,
     xp: xpFor(it),
     hidden: it.tests ? it.tests.length : 0,
     preview: makePreview(it.type === 'mcq' ? it.q : it.statement)
   };
 }
 
-async function summaryItemsForClass(cls) {
+async function summaryItemsForClass(cls, { includeTestOnly = false } = {}) {
+  const suffix = includeTestOnly ? ':withTest' : '';
   const cacheKey =
-    cls === null || cls === undefined || cls === ''
+    (cls === 'all'
       ? 'summaryItems:all'
-      : `summaryItems:cls:${Number(cls)}`;
+      : Array.isArray(cls)
+        ? `summaryItems:set:${Array.from(new Set(cls.map(Number).filter((n) => Number.isInteger(n) && n > 0))).sort((a, b) => a - b).join(',')}`
+        : cls === null || cls === undefined || cls === ''
+          ? 'summaryItems:global'
+          : `summaryItems:cls:${Number(cls)}`) + suffix;
 
   return cached(cacheKey, ITEMS_TTL_MS, async () => {
     const items = await itemsForClass(cls);
-    return items.map(summaryItem);
+    return (includeTestOnly ? items : items.filter((i) => !i.test_only)).map(summaryItem);
   });
 }
 
@@ -186,7 +228,15 @@ async function findPublicItemFor(user, id) {
 
 async function findItemFor(user, id) {
   const it = await findItem(id);
-  return it && (user.role === 'faculty' || visibleTo(it, user.cls)) ? it : null;
+  if (!it || !user) return null;
+  if (user.role === 'faculty') {
+    const fac = await facultyInfo(user.id);
+    if (!fac.ok) return null;
+    if (fac.admin || it.class_id === null) return it;
+    return fac.classes.includes(Number(it.class_id)) ? it : null;
+  }
+  if (it.test_only) return null;
+  return visibleTo(it, user.cls) ? it : null;
 }
 
 async function dailyId(userId = null, cls = null) {
@@ -211,10 +261,11 @@ async function resolveDailySlugForUser(userId, cls, todayStr, completedSet) {
         : Promise.resolve([])
     ]);
 
-    const allItems =
+    const allItems = (
       cls === null || cls === undefined || cls === ''
         ? classItems.filter((i) => i.class_id === null && i.slug)
-        : classItems.filter((i) => i.slug);
+        : classItems.filter((i) => i.slug)
+    ).filter((i) => !i.test_only);
 
     const activeSet = new Set(allItems.map((i) => i.slug));
 
@@ -392,8 +443,10 @@ async function warmCaches() {
   await Promise.all([
     getAllTracks(),
     getAllTopics(),
+    itemsForClass('all'),
     itemsForClass(null),
     publicItemsForClass(null),
+    summaryItemsForClass('all'),
     summaryItemsForClass(null)
   ]);
 }

@@ -2,12 +2,24 @@
 const { DAILY_COMPILE_LIMIT } = require('../config/env');
 const { today } = require('../utils/validators');
 
+const MAX_HITS_ENTRIES = 50000;
 const hits = new Map();
 
 function limited(key, max, windowMs) {
   const now = Date.now();
   const h = hits.get(key);
   if (!h || h.reset < now) {
+    if (hits.size >= MAX_HITS_ENTRIES) {
+      // Evict expired entries first, then oldest entry to bound memory usage
+      for (const [k, v] of hits) {
+        if (v.reset < now) hits.delete(k);
+        if (hits.size < MAX_HITS_ENTRIES) break;
+      }
+      if (hits.size >= MAX_HITS_ENTRIES) {
+        const oldestKey = hits.keys().next().value;
+        if (oldestKey !== undefined) hits.delete(oldestKey);
+      }
+    }
     hits.set(key, { n: 1, reset: now + windowMs });
     return false;
   }

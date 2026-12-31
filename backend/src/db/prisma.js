@@ -12,6 +12,12 @@ const MODELS_WITHOUT_DIRECT_ENCRYPTED_FIELDS = new Set([
   'Exam',
   'ExamFlag',
   'Class',
+  'ClassRep',
+  'Announcement',
+  'CodingProfile',
+  'Course',
+  'CourseGame',
+  'RemedialPlan',
   'DiscussionVote'
 ]);
 

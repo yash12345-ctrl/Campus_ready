@@ -1,0 +1,26 @@
+.srem-page { max-width: 1120px; margin: 0 auto; padding: 20px 20px 48px; }
+.srem-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 18px; flex-wrap: wrap; }
+.srem-head h1 { margin: 0; font-size: 23px; font-weight: 800; }
+.srem-head p { margin: 4px 0 0; color: var(--muted, #64748b); font-size: 13.5px; }
+.srem-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; }
+.srem-panel, .srem-card { background: #fff; border: 1px solid var(--line, #e2e8f0); border-radius: 14px; padding: 16px 18px; }
+.srem-card { display: flex; flex-direction: column; gap: 10px; }
+.srem-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.srem-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+.srem-pill { display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 600; background: #f1f5f9; color: #334155; }
+.srem-pill.pass { background: #dcfce7; color: #166534; }
+.srem-pill.fail { background: #fee2e2; color: #991b1b; }
+.srem-pill.ai { background: #eef2ff; color: #3730a3; }
+.srem-banner { margin-bottom: 14px; padding: 12px 14px; border-radius: 12px; border: 1px solid #86efac; background: #f0fdf4; font-size: 13.5px; }
+.srem-banner.err { border-color: #fca5a5; background: #fef2f2; color: #991b1b; }
+.srem-bar { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 13px 16px; border-radius: 14px; background: #0f172a; color: #f8fafc; margin-bottom: 14px; flex-wrap: wrap; }
+.srem-runner { display: grid; grid-template-columns: 1fr 1.25fr; gap: 14px; align-items: start; }
+.srem-editor { width: 100%; font-family: monospace; font-size: 13px; line-height: 1.5; padding: 12px; border-radius: 10px; border: 1px solid #cbd5e1; background: #0f172a; color: #f8fafc; box-sizing: border-box; }
+.srem-sample { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 9px 10px; font-size: 12.5px; font-family: monospace; margin-top: 6px; }
+.srem-gate-vid { width: 260px; height: 180px; object-fit: cover; border-radius: 12px; border: 2px solid #22c55e; transform: scaleX(-1); background: #0f172a; }
+.srem-hud { position: fixed; right: 16px; bottom: 16px; width: 205px; background: #0f172a; color: #f8fafc; border-radius: 12px; overflow: hidden; border: 2px solid rgba(255,255,255,0.16); box-shadow: 0 12px 26px rgba(15,23,42,0.35); z-index: 950; }
+.srem-hud video { width: 100%; height: 118px; object-fit: cover; display: block; transform: scaleX(-1); }
+.srem-hud-info { padding: 7px 10px; display: flex; flex-direction: column; gap: 3px; font-size: 11.5px; }
+.srem-ok { color: #4ade80; font-weight: 700; }
+.srem-bad { color: #f87171; font-weight: 700; }
+@media (max-width: 900px) { .srem-runner { grid-template-columns: 1fr; } }

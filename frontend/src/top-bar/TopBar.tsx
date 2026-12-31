@@ -384,8 +384,13 @@ export const TopBar: React.FC<TopBarProps> = ({
                 title={`${user.display_name || user.reg_no} Profile`}
                 aria-label="User Profile"
                 id="btn-topbar-avatar"
+                style={user.avatar_url ? { padding: 0, overflow: 'hidden' } : undefined}
               >
-                {userInitials}
+                {user.avatar_url ? (
+                  <img src={user.avatar_url} alt={user.display_name || user.reg_no} style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '50%' }} />
+                ) : (
+                  userInitials
+                )}
               </button>
 
               {isAvatarOpen && (
