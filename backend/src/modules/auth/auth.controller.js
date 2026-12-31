@@ -35,7 +35,7 @@ async function register(req, res) {
 
 async function refresh(req, res) {
   try {
-    const result = await authService.refreshSession(req.user.id);
+    const result = await authService.refreshSession(req.user.id, req.user.sid || null);
     res.json(result);
   } catch (err) {
     sendError(res, err, 'Session refresh failed');

@@ -59,7 +59,7 @@ async function verifyActiveSession(token) {
   }
 
   const revokedAt = revokedBefore.get(String(payload.id));
-  if (revokedAt && ((payload.iat || 0) * 1000) < revokedAt) {
+  if (revokedAt && ((payload.iat || 0) * 1000) < Math.floor(revokedAt / 1000) * 1000) {
     const e = new Error('Your session has been revoked. Please sign in again.');
     e.status = 401;
     e.code = 'SESSION_REVOKED';

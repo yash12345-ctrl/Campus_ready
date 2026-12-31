@@ -181,7 +181,7 @@ async function changePassword(userId, currentPassword, newPassword, clientIp = '
   return { ok: true, token };
 }
 
-async function refreshSession(userId) {
+async function refreshSession(userId, sessionId = null) {
   const u = await prisma.user.findUnique({
     where: { id: userId },
     select: {
@@ -222,7 +222,7 @@ async function refreshSession(userId) {
     throw err;
   }
 
-  const token = signSessionToken(u);
+  const token = signSessionToken(u, sessionId);
   const { active: _active, ...safeUser } = u;
   return { token, user: safeUser };
 }

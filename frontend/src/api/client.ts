@@ -24,25 +24,40 @@ export class ApiError extends Error {
 
 export function getToken(): string | null {
   try {
-    return sessionStorage.getItem(TOKEN_STORAGE_KEY);
-  } catch {
+    const persistent = localStorage.getItem(TOKEN_STORAGE_KEY);
+    if (persistent) return persistent;
+    const legacy = sessionStorage.getItem(TOKEN_STORAGE_KEY);
+    if (legacy) {
+      localStorage.setItem(TOKEN_STORAGE_KEY, legacy);
+      sessionStorage.removeItem(TOKEN_STORAGE_KEY);
+      return legacy;
+    }
     return null;
+  } catch {
+    try {
+      return sessionStorage.getItem(TOKEN_STORAGE_KEY);
+    } catch {
+      return null;
+    }
   }
 }
 
 export function setToken(token: string) {
   try {
-    sessionStorage.setItem(TOKEN_STORAGE_KEY, token);
-    // Clean up legacy shared localStorage token so separate tabs stay isolated
-    localStorage.removeItem(TOKEN_STORAGE_KEY);
+    localStorage.setItem(TOKEN_STORAGE_KEY, token);
+    sessionStorage.removeItem(TOKEN_STORAGE_KEY);
   } catch {
-    // Ignore storage quota / privacy mode errors
+    try {
+      sessionStorage.setItem(TOKEN_STORAGE_KEY, token);
+    } catch {
+      // Ignore storage quota / privacy mode errors
+    }
   }
 }
 
 export function getCachedUser(): User | null {
   try {
-    const raw = sessionStorage.getItem(USER_STORAGE_KEY);
+    const raw = localStorage.getItem(USER_STORAGE_KEY) || sessionStorage.getItem(USER_STORAGE_KEY);
     return raw ? (JSON.parse(raw) as User) : null;
   } catch {
     return null;
@@ -52,13 +67,18 @@ export function getCachedUser(): User | null {
 export function setCachedUser(user: User | null) {
   try {
     if (user) {
-      sessionStorage.setItem(USER_STORAGE_KEY, JSON.stringify(user));
+      localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(user));
     } else {
-      sessionStorage.removeItem(USER_STORAGE_KEY);
+      localStorage.removeItem(USER_STORAGE_KEY);
     }
-    localStorage.removeItem(USER_STORAGE_KEY);
+    sessionStorage.removeItem(USER_STORAGE_KEY);
   } catch {
-    // Ignore storage errors
+    try {
+      if (user) sessionStorage.setItem(USER_STORAGE_KEY, JSON.stringify(user));
+      else sessionStorage.removeItem(USER_STORAGE_KEY);
+    } catch {
+      // Ignore storage errors
+    }
   }
 }
 
@@ -153,10 +173,12 @@ export async function refreshSessionIfNeeded(force = false): Promise<boolean> {
 
       if (response.status === 401) {
         const data = await response.json().catch(() => null);
-        clearToken();
-        notifySessionExpired(
-          data?.error || 'Your session has expired. Please sign in again.'
-        );
+        if (token === getToken()) {
+          clearToken();
+          notifySessionExpired(
+            data?.error || 'Your session has expired. Please sign in again.'
+          );
+        }
         return false;
       }
 
@@ -200,9 +222,9 @@ export async function apiRequest<T = any>(endpoint: string, options: RequestInit
 
   const data = await response.json().catch(() => null);
 
-  if (response.status === 401 && endpoint !== '/auth/login' && endpoint !== '/auth/register') {
+  if (response.status === 401 && endpoint !== '/auth/login' && endpoint !== '/auth/register' && endpoint !== '/auth/logout') {
     const message = data?.error || 'Your session has expired. Please sign in again.';
-    if (token) {
+    if (token && token === getToken()) {
       clearToken();
       notifySessionExpired(message);
     }
